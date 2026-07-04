@@ -63,7 +63,9 @@ Desktop.ini
 # IDE / editor
 .idea/
 .vscode/
-.cursor/
+.cursor/*
+!.cursor/rules/
+!.cursor/rules/**
 *.swp
 *.swo
 *~

@@ -2,12 +2,27 @@
 
 Native **iOS + Android** customer app for the PK Sales platform. Built with **Expo (React Native)** and consumes the same Laravel API as the web PWA.
 
+> **Documentation:** Keep this `README.md` updated whenever you make major changes (SDK upgrades, env vars, new features, deployment steps, troubleshooting). The backend repo’s [`AI_CONTEXT.md`](../pk-sales/AI_CONTEXT.md) §7c points here but does not replace this file.
+
 ## Related repository
 
 | Repo | Path | Role |
 |------|------|------|
 | Backend + PWA | `C:\wamp64\www\pk-sales` | Laravel API, Filament admin, customer PWA |
 | **This repo** | `C:\wamp64\www\pk-sales-mobile-app` | Expo mobile app |
+
+## Tech stack
+
+| Layer | Choice |
+|-------|--------|
+| Framework | **Expo SDK 54** + **Expo Router** |
+| UI | React Native `StyleSheet` (teal brand `#0f766e`) |
+| Server state | TanStack Query v5 |
+| Auth storage | `expo-secure-store` (Sanctum Bearer tokens) |
+| Location | `expo-location` (Near Me tab) |
+| API | Same `/api/v1` as PWA — see `src/api/` |
+
+**Why SDK 54?** Newer SDKs (e.g. 57) may require an Expo Go version not yet on the App Store. This project targets **Expo Go on physical devices** for development. Do not upgrade SDK without checking [Expo Go compatibility](https://docs.expo.dev/workflow/expo-go/) and updating this section.
 
 ## Prerequisites
 
@@ -16,26 +31,20 @@ Native **iOS + Android** customer app for the PK Sales platform. Built with **Ex
 - [Expo Go](https://expo.dev/go) on a physical device, or Android Studio / Xcode emulator
 - **pk-sales** backend running locally (WAMP or `php artisan serve`)
 
-This project uses **Expo SDK 54**, which matches the **Expo Go** version on the App Store / Play Store. (SDK 57+ requires a newer Expo Go that may not be published yet — use SDK 54 for phone testing with Expo Go.)
-
 ### Windows PowerShell note
 
-If `npm install` fails with *"running scripts is disabled on this system"*, PowerShell is blocking `npm.ps1`. Use any of these:
+If `npm install` fails with *"running scripts is disabled on this system"*, PowerShell is blocking `npm.ps1`:
 
 ```powershell
-# Option A — call the .cmd shim directly (quickest)
 npm.cmd install
-npx.cmd expo start
-
-# Option B — allow local scripts for your user (one-time)
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-
-# Option C — use Command Prompt (cmd.exe) instead of PowerShell
+npx.cmd expo start --clear
 ```
+
+Or use **cmd.exe**, or run once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
 
 ### npm peer dependency note
 
-This project includes `.npmrc` with `legacy-peer-deps=true` because Expo Router’s web dependencies expect a slightly different React patch than Expo SDK pins. This is safe for iOS/Android builds and is a common Expo setup.
+`.npmrc` sets `legacy-peer-deps=true` (Expo Router web deps vs pinned React). Required for `npm install` without `ERESOLVE` errors.
 
 ## Quick start
 
@@ -46,75 +55,111 @@ This project includes `.npmrc` with `legacy-peer-deps=true` because Expo Router�
    php artisan db:seed
    ```
 
+   For WAMP, ensure Apache is running; API base is typically `http://localhost/pk-sales/public/api/v1` on the PC.
+
 2. **Configure the API URL** (in this repo):
 
    ```bash
-   cp .env.example .env
+   copy .env.example .env
    ```
 
-   Edit `.env` and set `EXPO_PUBLIC_API_URL` for your target:
+   Edit `.env` — set `EXPO_PUBLIC_API_URL` for your target:
 
    | Target | `EXPO_PUBLIC_API_URL` |
    |--------|------------------------|
    | iOS Simulator | `http://127.0.0.1:8000/api/v1` |
    | Android Emulator | `http://10.0.2.2:8000/api/v1` |
-   | Physical device | `http://YOUR_LAN_IP/pk-sales/public/api/v1` (WAMP) or `http://YOUR_LAN_IP:8000/api/v1` (`artisan serve`) |
+   | Physical device (WAMP) | `http://YOUR_LAN_IP/pk-sales/public/api/v1` |
+   | Physical device (`artisan serve`) | `http://YOUR_LAN_IP:8000/api/v1` |
 
-   **Important:** On a real iPhone, `127.0.0.1` and `localhost` point at the phone, not your PC. Requests will stay **pending** forever. Use your PC’s Wi‑Fi IPv4 address from `ipconfig`.
+   Find your PC IP: `ipconfig` → Wi‑Fi **IPv4 Address**.
+
+   **Critical:** On a real phone, `127.0.0.1` / `localhost` point at the **phone**, not your PC. API calls will hang **pending**.
 
 3. **Install and run**:
 
-   ```bash
+   ```powershell
    npm.cmd install
-   npx.cmd expo start
+   npx.cmd expo start --clear
    ```
 
-   Press `a` for Android emulator, `i` for iOS simulator, or scan the QR code with Expo Go.
+   Scan the QR code with Expo Go, or press `a` / `i` for emulators.
 
 ## Features (v1)
 
 - Browse verified sales with filters (brands, category, city, branch, search, sort)
 - Near Me — geolocation-based nearby deals (15 km)
 - Brands directory with follow/unfollow
-- Sale detail with share
+- Sale detail with share (header title = brand name)
 - Account — register, login, favorites
-- **Push notifications:** not included in v1 (Web Push only on PWA; FCM/APNs planned later)
+- **Push notifications:** not in v1 (PWA Web Push only; FCM/APNs planned later)
 
 ## Project structure
 
 ```
-app/                 # Expo Router screens
+app/                 # Expo Router screens (tabs + stack)
 src/api/             # API client (ported from pk-sales PWA)
 src/auth/            # AuthContext (SecureStore)
 src/components/      # UI components
 src/hooks/           # TanStack Query hooks
+assets/              # App icon, splash
 ```
 
 ## API authentication
 
-Uses Laravel Sanctum Bearer tokens stored in `expo-secure-store`. Login/register send `device_name: expo-ios` or `expo-android`.
+Laravel Sanctum Bearer tokens in `expo-secure-store`. Login/register send `device_name: expo-ios` or `expo-android`.
+
+When Laravel API endpoints or response shapes change in `pk-sales`, update `src/api/types.ts` and `src/api/endpoints.ts` here manually (same as PWA `resources/js/app/api/`).
 
 ## Scripts
 
 | Command | Description |
 |---------|-------------|
-| `npm start` | Start Expo dev server |
+| `npm start` / `npx expo start` | Dev server |
+| `npx expo start --clear` | Dev server (reset cache after `.env` changes) |
 | `npm run android` | Open on Android |
-| `npm run ios` | Open on iOS (macOS only for native build) |
+| `npm run ios` | Open on iOS (macOS + Xcode for native build) |
 
-## Keeping API client in sync
+## Git — what to commit
 
-The TypeScript API layer in `src/api/` was copied from the pk-sales PWA (`resources/js/app/api/`). When you change Laravel API endpoints or response shapes, update both the PWA and this repo manually.
+| Commit | Do not commit |
+|--------|----------------|
+| `app/`, `src/`, `assets/` | `node_modules/` |
+| `package.json`, `package-lock.json` | `.env` (secrets / local API URL) |
+| `.env.example`, `.npmrc`, `README.md` | `.expo/`, `dist/`, `web-build/` |
+| `app.json`, `babel.config.js`, `tsconfig.json` | `/android/`, `/ios/` (if generated by prebuild) |
+| | Signing keys (`*.jks`, `*.p8`, `credentials.json`) |
 
-## Troubleshooting: requests stuck on “pending”
+See `.gitignore` for the full list.
 
-| Symptom | Cause | Fix |
-|---------|--------|-----|
-| Pending in app, works in Postman on PC | Phone uses `127.0.0.1` / `localhost` | Set `EXPO_PUBLIC_API_URL` to `http://YOUR_PC_IP/...` in `.env` |
-| Still pending after URL change | Expo cache | `npx.cmd expo start --clear` |
-| Pending with WAMP URL | Phone can’t reach PC | Same Wi‑Fi; allow Apache through Windows Firewall |
-| Pending with `artisan serve` | Binds to localhost only | `php artisan serve --host=0.0.0.0 --port=8000` |
+## Troubleshooting
 
-**Verify from the phone:** open Safari on iPhone and visit the same base URL + `/sales` (e.g. `http://192.168.1.10/pk-sales/public/api/v1/sales`). You should see JSON. If Safari fails, the app will too.
+### Expo Go: “Project is incompatible with this version of Expo Go”
 
-After changing `.env`, always restart Expo with `--clear`.
+The project SDK must match your Expo Go app. This repo uses **SDK 54**. Update Expo Go from the App Store, or downgrade/upgrade the project SDK with `npx expo install expo@~XX.0.0 --fix` and document the change here.
+
+### API requests stuck on “pending”
+
+| Symptom | Fix |
+|---------|-----|
+| Works in Postman, pending on phone | Use PC **LAN IP** in `.env`, not `127.0.0.1` |
+| After `.env` change | `npx.cmd expo start --clear` |
+| Phone can’t reach PC | Same Wi‑Fi; allow Apache/port 8000 in Windows Firewall |
+| `artisan serve` only | Run `php artisan serve --host=0.0.0.0` |
+
+**Phone test:** Safari → `http://YOUR_IP/.../api/v1/sales` should return JSON.
+
+### `npm install` ERESOLVE peer dependency errors
+
+Ensure `.npmrc` exists with `legacy-peer-deps=true`, then `npm.cmd install`.
+
+## Changelog (setup notes)
+
+| Date | Change |
+|------|--------|
+| 2026-07 | Initial Expo app; separate repo; PWA feature parity v1 |
+| 2026-07 | Downgraded **SDK 57 → 54** for App Store Expo Go on physical iPhones |
+| 2026-07 | Added `.npmrc`, expanded `.gitignore`, API timeout + dev URL warnings |
+| 2026-07 | Navigation: back title “Back” (iOS); dynamic header titles on sale/brand screens |
+
+*Add a row here when you ship meaningful changes.*

@@ -1,0 +1,37 @@
+---
+description: Keep README updated when shipping major mobile app changes
+alwaysApply: true
+---
+
+# Documentation — keep README current
+
+When you finish **major** work in this repo, update `README.md` in the **same PR/commit** (do not defer).
+
+## What counts as major
+
+- New screens, tabs, or navigation flows
+- Expo SDK / React Native upgrades
+- New/changed env vars (especially `EXPO_PUBLIC_API_URL`)
+- API client changes in `src/api/` (synced with pk-sales PWA)
+- Git ignore, build, EAS, or device-testing workflow changes
+- New troubleshooting patterns (Expo Go, network, npm on Windows)
+
+## What to update
+
+| Section | Action |
+|---------|--------|
+| Relevant README section | Tech stack, quick start, troubleshooting, git |
+| **Changelog** table at bottom | One row: date + short description |
+| `../pk-sales/AI_CONTEXT.md` §7c | One-line summary only if architecture/SDK scope changed |
+
+## How to write changelog rows
+
+```markdown
+| 2026-07 | Downgraded SDK 57 → 54 for App Store Expo Go |
+```
+
+## Backend reference
+
+Laravel API + PWA: `../pk-sales`. API types source: `pk-sales/resources/js/app/api/`. Update both when endpoints change.
+
+Do **not** edit plan files unless the user asks.
