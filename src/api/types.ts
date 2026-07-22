@@ -70,6 +70,7 @@ export interface Sale {
     images: string[];
     locations: SaleLocation[];
     distance_km?: number;
+    is_liked?: boolean;
 }
 
 export interface PaginatedResponse<T> {

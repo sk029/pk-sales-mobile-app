@@ -1,49 +1,62 @@
+import { useMemo } from 'react';
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Brand } from '@/api/types';
+import { ActiveFilterChips } from '@/components/ActiveFilterChips';
 import { FavoriteButton } from '@/components/FavoriteButton';
+import { FilterButton } from '@/components/FilterButton';
+import { SalesFilterModal } from '@/components/SalesFilterModal';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { EmptyState, ErrorState, LoadingGrid } from '@/components/States';
-import { useBrandsQuery } from '@/hooks/useApi';
+import { useBrandsQuery, useCitiesQuery } from '@/hooks/useApi';
 import { brandAccentColor } from '@/utils/format';
+import { filterBrandsList, useSalesFilters } from '@/hooks/useSalesFilters';
 import { colors, radius, spacing } from '@/theme';
 
 export default function BrandsScreen() {
     const router = useRouter();
+    const {
+        applied,
+        draft,
+        sheetOpen,
+        activeCount,
+        openSheet,
+        closeSheet,
+        updateDraft,
+        applyFilters,
+        clearAll,
+        removeFilter,
+        removeBrand,
+    } = useSalesFilters({ page: 'brands' });
+
     const brandsQuery = useBrandsQuery();
-    const [search, setSearch] = useState('');
+    const citiesQuery = useCitiesQuery();
 
-    const filteredBrands = useMemo(() => {
-        const brands = brandsQuery.data ?? [];
-        const needle = search.trim().toLowerCase();
-
-        if (!needle) {
-            return brands;
-        }
-
-        return brands.filter(
-            (brand) =>
-                brand.name.toLowerCase().includes(needle) ||
-                brand.category.toLowerCase().includes(needle),
-        );
-    }, [brandsQuery.data, search]);
+    const filteredBrands = useMemo(
+        () => filterBrandsList(brandsQuery.data ?? [], applied, citiesQuery.data ?? []),
+        [applied, brandsQuery.data, citiesQuery.data],
+    );
 
     return (
         <SafeAreaView style={styles.safe} edges={['top']}>
             <ScrollView contentContainerStyle={styles.content}>
-                <ScreenHeader title="Brands" subtitle="Follow brands to get sale alerts" />
+                <ScreenHeader
+                    title="Brands"
+                    subtitle="Follow brands to get sale alerts"
+                    action={<FilterButton activeCount={activeCount} onPress={openSheet} />}
+                />
 
-                {!brandsQuery.isLoading && !brandsQuery.isError && (brandsQuery.data?.length ?? 0) > 0 ? (
-                    <TextInput
-                        value={search}
-                        onChangeText={setSearch}
-                        placeholder="Search brands or categories..."
-                        style={styles.search}
-                        placeholderTextColor={colors.textLight}
-                    />
-                ) : null}
+                <ActiveFilterChips
+                    page="brands"
+                    filters={applied}
+                    brands={brandsQuery.data ?? []}
+                    cities={citiesQuery.data ?? []}
+                    branches={[]}
+                    onRemove={removeFilter}
+                    onRemoveBrand={removeBrand}
+                    onClearAll={clearAll}
+                />
 
                 {brandsQuery.isLoading ? <LoadingGrid /> : null}
 
@@ -64,7 +77,11 @@ export default function BrandsScreen() {
                 filteredBrands.length === 0 ? (
                     <EmptyState
                         title="No matching brands"
-                        description="Try a different name or category."
+                        description={
+                            activeCount > 0
+                                ? 'No brands match your filters. Try adjusting or clearing them.'
+                                : 'Try a different name or category.'
+                        }
                     />
                 ) : null}
 
@@ -78,6 +95,19 @@ export default function BrandsScreen() {
                     ))}
                 </View>
             </ScrollView>
+
+            <SalesFilterModal
+                visible={sheetOpen}
+                draft={draft}
+                page="brands"
+                brands={brandsQuery.data ?? []}
+                cities={citiesQuery.data ?? []}
+                branches={[]}
+                onClose={closeSheet}
+                onUpdate={updateDraft}
+                onApply={applyFilters}
+                onClear={clearAll}
+            />
         </SafeAreaView>
     );
 }
@@ -114,17 +144,6 @@ const styles = StyleSheet.create({
     content: {
         padding: spacing.xl,
         paddingBottom: spacing.xxl * 2,
-    },
-    search: {
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.md,
-        paddingHorizontal: spacing.lg,
-        paddingVertical: spacing.md,
-        fontSize: 14,
-        color: colors.text,
-        marginBottom: spacing.lg,
     },
     grid: {
         flexDirection: 'row',

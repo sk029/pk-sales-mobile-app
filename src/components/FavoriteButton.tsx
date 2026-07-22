@@ -9,6 +9,7 @@ interface FavoriteButtonProps {
     brandName: string;
     isFavorited?: boolean;
     size?: 'sm' | 'md';
+    variant?: 'overlay' | 'inline';
 }
 
 export function FavoriteButton({
@@ -16,6 +17,7 @@ export function FavoriteButton({
     brandName,
     isFavorited = false,
     size = 'md',
+    variant = 'overlay',
 }: FavoriteButtonProps) {
     const router = useRouter();
     const { toggle, isPending, isAuthenticated } = useBrandFavoriteToggle(brandId);
@@ -49,7 +51,8 @@ export function FavoriteButton({
             onPress={handlePress}
             disabled={isPending}
             style={[
-                styles.button,
+                variant === 'overlay' ? styles.overlayButton : styles.inlineButton,
+                active && variant === 'inline' && styles.inlineButtonActive,
                 { width: dimension, height: dimension, borderRadius: dimension / 2 },
             ]}
         >
@@ -63,7 +66,7 @@ export function FavoriteButton({
 }
 
 const styles = StyleSheet.create({
-    button: {
+    overlayButton: {
         backgroundColor: 'rgba(255,255,255,0.95)',
         alignItems: 'center',
         justifyContent: 'center',
@@ -72,6 +75,17 @@ const styles = StyleSheet.create({
         shadowRadius: 4,
         shadowOffset: { width: 0, height: 2 },
         elevation: 2,
+    },
+    inlineButton: {
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    inlineButtonActive: {
+        backgroundColor: '#fff1f2',
+        borderColor: '#fecdd3',
     },
     icon: {
         fontSize: 18,

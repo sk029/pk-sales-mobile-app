@@ -10,6 +10,19 @@ import {
 } from '@/api/endpoints';
 import type { SalesQuery } from '@/api/endpoints';
 import type { AppliedSalesFilters } from '@/hooks/useSalesFilters';
+import type { PaginatedResponse } from '@/api/types';
+import type { Sale } from '@/api/types';
+
+function getNextSalesPage(lastPage: PaginatedResponse<Sale> | undefined): number | undefined {
+    const current = lastPage?.meta?.current_page;
+    const last = lastPage?.meta?.last_page;
+
+    if (current !== undefined && last !== undefined && current < last) {
+        return current + 1;
+    }
+
+    return undefined;
+}
 
 function toApiQuery(filters: AppliedSalesFilters): Omit<SalesQuery, 'page' | 'latitude' | 'longitude' | 'radius'> {
     return {
@@ -53,13 +66,7 @@ export function useFilteredSalesQuery(filters: AppliedSalesFilters) {
         },
         initialPageParam: 1,
         enabled: !isNearMe || (filters.latitude !== null && filters.longitude !== null),
-        getNextPageParam: (lastPage) => {
-            if (lastPage.meta.current_page < lastPage.meta.last_page) {
-                return lastPage.meta.current_page + 1;
-            }
-
-            return undefined;
-        },
+        getNextPageParam: (lastPage) => getNextSalesPage(lastPage),
     });
 
     const sales = salesQuery.data?.pages.flatMap((page) => page.data) ?? [];
@@ -88,14 +95,14 @@ export function useSaleQuery(id: number) {
 export function useBrandsQuery() {
     return useQuery({
         queryKey: ['brands'],
-        queryFn: fetchBrands,
+        queryFn: () => fetchBrands(),
     });
 }
 
 export function useCitiesQuery() {
     return useQuery({
         queryKey: ['cities'],
-        queryFn: fetchCities,
+        queryFn: () => fetchCities(),
     });
 }
 
@@ -110,7 +117,7 @@ export function useBranchesQuery(brandIds: string[] = [], cityId?: number, enabl
 export function useCategoriesQuery() {
     return useQuery({
         queryKey: ['categories'],
-        queryFn: fetchCategories,
+        queryFn: () => fetchCategories(),
     });
 }
 
@@ -119,7 +126,7 @@ export function useEndingSoonHighlightsQuery(enabled = true) {
         queryKey: ['sales', 'highlights', 'ending_soon'],
         queryFn: () => fetchSales({ sort: 'ending_soon', per_page: 8 }),
         enabled,
-        select: (response) => response.data,
+        select: (response) => response.data ?? [],
     });
 }
 
@@ -128,7 +135,7 @@ export function useFollowingHighlightsQuery(enabled = true) {
         queryKey: ['sales', 'highlights', 'following'],
         queryFn: () => fetchSales({ favorited_only: true, per_page: 8 }),
         enabled,
-        select: (response) => response.data,
+        select: (response) => response.data ?? [],
     });
 }
 
@@ -146,13 +153,7 @@ export function useNearbySalesQuery(
             }),
         initialPageParam: 1,
         enabled: latitude !== null && longitude !== null,
-        getNextPageParam: (lastPage) => {
-            if (lastPage.meta.current_page < lastPage.meta.last_page) {
-                return lastPage.meta.current_page + 1;
-            }
-
-            return undefined;
-        },
+        getNextPageParam: (lastPage) => getNextSalesPage(lastPage),
     });
 }
 
@@ -167,12 +168,6 @@ export function useBrandSalesQuery(brandId: string) {
             }),
         initialPageParam: 1,
         enabled: Boolean(brandId),
-        getNextPageParam: (lastPage) => {
-            if (lastPage.meta.current_page < lastPage.meta.last_page) {
-                return lastPage.meta.current_page + 1;
-            }
-
-            return undefined;
-        },
+        getNextPageParam: (lastPage) => getNextSalesPage(lastPage),
     });
 }

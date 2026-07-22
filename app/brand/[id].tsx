@@ -1,10 +1,20 @@
+import { useMemo } from 'react';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActiveFilterChips } from '@/components/ActiveFilterChips';
 import { FavoriteButton } from '@/components/FavoriteButton';
+import { FilterButton } from '@/components/FilterButton';
 import { SaleCard } from '@/components/SaleCard';
+import { SalesFilterModal } from '@/components/SalesFilterModal';
 import { EmptyState, ErrorState, LoadingGrid } from '@/components/States';
-import { useBrandSalesQuery, useBrandsQuery } from '@/hooks/useApi';
+import {
+    useBranchesQuery,
+    useBrandsQuery,
+    useCitiesQuery,
+    useFilteredSalesQuery,
+} from '@/hooks/useApi';
 import { brandAccentColor } from '@/utils/format';
+import { mergeEffectiveSalesFilters, useSalesFilters } from '@/hooks/useSalesFilters';
 import { colors, radius, spacing } from '@/theme';
 
 const headerOptions = {
@@ -15,13 +25,36 @@ export default function BrandSalesScreen() {
     const router = useRouter();
     const { id } = useLocalSearchParams<{ id: string }>();
     const brandId = id ?? '';
+    const {
+        applied,
+        draft,
+        sheetOpen,
+        activeCount,
+        openSheet,
+        closeSheet,
+        updateDraft,
+        applyFilters,
+        clearAll,
+        removeFilter,
+        removeBrand,
+    } = useSalesFilters({ page: 'brand-sales', lockedBrandId: brandId });
+
     const brandsQuery = useBrandsQuery();
-    const salesQuery = useBrandSalesQuery(brandId);
+    const citiesQuery = useCitiesQuery();
+    const effectiveFilters = useMemo(
+        () => mergeEffectiveSalesFilters(applied, { page: 'brand-sales', lockedBrandId: brandId }),
+        [applied, brandId],
+    );
+    const salesQuery = useFilteredSalesQuery(effectiveFilters);
+    const branchesQuery = useBranchesQuery(
+        brandId ? [brandId] : [],
+        applied.cityId ?? undefined,
+        Boolean(brandId || applied.cityId),
+    );
 
     const brand = brandsQuery.data?.find((item) => item.id === brandId);
-    const sales = salesQuery.data?.pages.flatMap((page) => page.data) ?? [];
 
-    if (brandsQuery.isLoading || salesQuery.isLoading) {
+    if (brandsQuery.isLoading || (brand && salesQuery.isLoading && salesQuery.sales.length === 0)) {
         return (
             <>
                 <Stack.Screen options={{ ...headerOptions, title: 'Brand' }} />
@@ -40,66 +73,94 @@ export default function BrandSalesScreen() {
     }
 
     const accent = brandAccentColor(brand.theme.primary_color);
+    const emptyDescription =
+        activeCount > 0
+            ? 'No sales match your filters. Try adjusting or clearing them.'
+            : 'This brand has no verified deals right now.';
 
     return (
         <>
             <Stack.Screen options={{ ...headerOptions, title: brand.name }} />
             <ScrollView contentContainerStyle={styles.content}>
-            <View style={styles.header}>
-                <View style={[styles.logoWrap, { backgroundColor: accent }]}>
-                    {brand.logo_url ? (
-                        <Image source={{ uri: brand.logo_url }} style={styles.logo} />
-                    ) : (
-                        <Text style={styles.logoFallback}>{brand.name.slice(0, 2).toUpperCase()}</Text>
-                    )}
+                <View style={styles.filterRow}>
+                    <View style={styles.header}>
+                        <View style={[styles.logoWrap, { backgroundColor: accent }]}>
+                            {brand.logo_url ? (
+                                <Image source={{ uri: brand.logo_url }} style={styles.logo} />
+                            ) : (
+                                <Text style={styles.logoFallback}>{brand.name.slice(0, 2).toUpperCase()}</Text>
+                            )}
+                        </View>
+                        <View style={styles.headerText}>
+                            <Text style={styles.brandName}>{brand.name}</Text>
+                            <Text style={styles.brandMeta}>
+                                {brand.category} · {brand.hq_city}
+                            </Text>
+                        </View>
+                        <FavoriteButton
+                            brandId={brand.id}
+                            brandName={brand.name}
+                            isFavorited={brand.is_favorited}
+                        />
+                    </View>
+                    <FilterButton activeCount={activeCount} onPress={openSheet} />
                 </View>
-                <View style={styles.headerText}>
-                    <Text style={styles.brandName}>{brand.name}</Text>
-                    <Text style={styles.brandMeta}>
-                        {brand.category} · {brand.hq_city}
-                    </Text>
-                </View>
-                <FavoriteButton
-                    brandId={brand.id}
-                    brandName={brand.name}
-                    isFavorited={brand.is_favorited}
-                />
-            </View>
 
-            {salesQuery.isError ? (
-                <ErrorState
-                    message="Could not load sales for this brand."
-                    onRetry={() => salesQuery.refetch()}
+                <ActiveFilterChips
+                    page="brand-sales"
+                    filters={applied}
+                    brands={brandsQuery.data ?? []}
+                    cities={citiesQuery.data ?? []}
+                    branches={branchesQuery.data ?? []}
+                    onRemove={removeFilter}
+                    onRemoveBrand={removeBrand}
+                    onClearAll={clearAll}
                 />
-            ) : null}
 
-            {!salesQuery.isError && sales.length === 0 ? (
-                <EmptyState
-                    title="No active sales"
-                    description="This brand has no verified deals right now."
-                />
-            ) : null}
+                {salesQuery.isError ? (
+                    <ErrorState
+                        message="Could not load sales for this brand."
+                        onRetry={() => salesQuery.refetch()}
+                    />
+                ) : null}
 
-            {sales.map((sale) => (
-                <SaleCard
-                    key={sale.id}
-                    sale={sale}
-                    onPress={() => router.push(`/sale/${sale.id}`)}
-                />
-            ))}
+                {!salesQuery.isLoading && !salesQuery.isError && salesQuery.sales.length === 0 ? (
+                    <EmptyState title="No active sales" description={emptyDescription} />
+                ) : null}
 
-            {salesQuery.hasNextPage ? (
-                <Pressable
-                    style={styles.loadMore}
-                    onPress={() => salesQuery.fetchNextPage()}
-                    disabled={salesQuery.isFetchingNextPage}
-                >
-                    <Text style={styles.loadMoreText}>
-                        {salesQuery.isFetchingNextPage ? 'Loading...' : 'Load more'}
-                    </Text>
-                </Pressable>
-            ) : null}
-        </ScrollView>
+                {salesQuery.sales.map((sale) => (
+                    <SaleCard
+                        key={sale.id}
+                        sale={sale}
+                        onPress={() => router.push(`/sale/${sale.id}`)}
+                    />
+                ))}
+
+                {salesQuery.hasNextPage ? (
+                    <Pressable
+                        style={styles.loadMore}
+                        onPress={() => salesQuery.fetchNextPage()}
+                        disabled={salesQuery.isFetchingNextPage}
+                    >
+                        <Text style={styles.loadMoreText}>
+                            {salesQuery.isFetchingNextPage ? 'Loading...' : 'Load more'}
+                        </Text>
+                    </Pressable>
+                ) : null}
+            </ScrollView>
+
+            <SalesFilterModal
+                visible={sheetOpen}
+                draft={draft}
+                page="brand-sales"
+                brands={brandsQuery.data ?? []}
+                cities={citiesQuery.data ?? []}
+                branches={branchesQuery.data ?? []}
+                onClose={closeSheet}
+                onUpdate={updateDraft}
+                onApply={applyFilters}
+                onClear={clearAll}
+            />
         </>
     );
 }
@@ -109,11 +170,14 @@ const styles = StyleSheet.create({
         padding: spacing.xl,
         paddingBottom: spacing.xxl * 2,
     },
+    filterRow: {
+        gap: spacing.md,
+        marginBottom: spacing.md,
+    },
     header: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: spacing.md,
-        marginBottom: spacing.xl,
         backgroundColor: colors.surface,
         borderRadius: radius.xl,
         borderWidth: 1,

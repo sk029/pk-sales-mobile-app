@@ -1,6 +1,6 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Brand, Branch, City } from '@/api/types';
-import type { SalesFiltersState } from '@/hooks/useSalesFilters';
+import type { SalesFiltersPage, SalesFiltersState } from '@/hooks/useSalesFilters';
 import { colors, radius, spacing } from '@/theme';
 
 interface ActiveFilterChipsProps {
@@ -8,6 +8,7 @@ interface ActiveFilterChipsProps {
     brands: Brand[];
     cities: City[];
     branches: Branch[];
+    page?: SalesFiltersPage;
     onRemove: (key: keyof SalesFiltersState) => void;
     onRemoveBrand: (brandId: string) => void;
     onClearAll: () => void;
@@ -18,20 +19,23 @@ export function ActiveFilterChips({
     brands,
     cities,
     branches,
+    page = 'home',
     onRemove,
     onRemoveBrand,
     onClearAll,
 }: ActiveFilterChipsProps) {
     const chips: { key: string; label: string; onRemove: () => void }[] = [];
 
-    filters.brandIds.forEach((brandId) => {
-        const brand = brands.find((item) => item.id === brandId);
-        chips.push({
-            key: `brand-${brandId}`,
-            label: brand?.name ?? 'Brand',
-            onRemove: () => onRemoveBrand(brandId),
+    if (page !== 'brand-sales') {
+        filters.brandIds.forEach((brandId) => {
+            const brand = brands.find((item) => item.id === brandId);
+            chips.push({
+                key: `brand-${brandId}`,
+                label: brand?.name ?? 'Brand',
+                onRemove: () => onRemoveBrand(brandId),
+            });
         });
-    });
+    }
 
     if (filters.category) {
         chips.push({ key: 'category', label: filters.category, onRemove: () => onRemove('category') });
@@ -46,7 +50,7 @@ export function ActiveFilterChips({
         });
     }
 
-    if (filters.branchId) {
+    if (page !== 'brands' && filters.branchId) {
         const branch = branches.find((item) => item.id === filters.branchId);
         chips.push({
             key: 'branch',
@@ -63,7 +67,7 @@ export function ActiveFilterChips({
         });
     }
 
-    if (filters.sort !== 'latest') {
+    if (page !== 'brands' && filters.sort !== 'latest') {
         const sortLabel =
             filters.sort === 'ending_soon' ? 'Ending soon' : 'Highest discount';
         chips.push({ key: 'sort', label: sortLabel, onRemove: () => onRemove('sort') });
@@ -77,7 +81,7 @@ export function ActiveFilterChips({
         });
     }
 
-    if (filters.nearMe) {
+    if (page !== 'nearby' && page !== 'brands' && filters.nearMe) {
         chips.push({ key: 'near', label: 'Near me', onRemove: () => onRemove('nearMe') });
     }
 

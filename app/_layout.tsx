@@ -1,12 +1,14 @@
 import 'react-native-gesture-handler';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
-import { useState } from 'react';
-import { Platform } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
+import { preloadAuthToken } from '@/api/client';
 import { AuthProvider } from '@/auth/AuthContext';
 import { colors } from '@/theme';
 
 export default function RootLayout() {
+    const [apiReady, setApiReady] = useState(false);
     const [queryClient] = useState(
         () =>
             new QueryClient({
@@ -18,6 +20,18 @@ export default function RootLayout() {
                 },
             }),
     );
+
+    useEffect(() => {
+        preloadAuthToken().finally(() => setApiReady(true));
+    }, []);
+
+    if (!apiReady) {
+        return (
+            <View style={styles.boot}>
+                <ActivityIndicator size="large" color={colors.primary} />
+            </View>
+        );
+    }
 
     return (
         <QueryClientProvider client={queryClient}>
@@ -49,3 +63,12 @@ export default function RootLayout() {
         </QueryClientProvider>
     );
 }
+
+const styles = StyleSheet.create({
+    boot: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: colors.background,
+    },
+});

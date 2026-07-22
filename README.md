@@ -87,11 +87,14 @@ Or use **cmd.exe**, or run once: `Set-ExecutionPolicy -Scope CurrentUser RemoteS
 
 ## Features (v1)
 
-- Browse verified sales with filters (brands, category, city, branch, search, sort)
-- Near Me — geolocation-based nearby deals (15 km)
-- Brands directory with follow/unfollow
-- Sale detail with share (header title = brand name)
-- Account — register, login, favorites
+- Browse verified sales with filters (brands, category, city, branch, search, sort, following)
+- **Near Me** — geolocation + same filters as Home (radius 5–50 km)
+- **Brands** — directory with filter sheet (search, category, city, following)
+- **Brand sales** — per-brand deals with filters
+- **Sale likes** — thumbs up on cards and detail (`POST/DELETE /sales/{id}/like`)
+- **Follow brands** — heart icon on card body / brand tiles (`/favorites/{brand}`)
+- Sale detail — like beside discount text; **Share With Friends**; single **Visit {brand}** (`source_url` → `website_url` fallback)
+- Account — register, login, favorites list
 - **Push notifications:** not in v1 (PWA Web Push only; FCM/APNs planned later)
 
 ## Project structure
@@ -142,12 +145,16 @@ The project SDK must match your Expo Go app. This repo uses **SDK 54**. Update E
 
 | Symptom | Fix |
 |---------|-----|
-| Works in Postman, pending on phone | Use PC **LAN IP** in `.env`, not `127.0.0.1` |
+| Works in **PC browser**, pending on **phone app** | PC browser is on the same machine — test on **phone Safari** with the exact API URL |
+| Phone Safari also hangs | **Windows Firewall** may block WAMP (port 80). Admin PowerShell: `netsh advfirewall firewall add rule name="WAMP Apache HTTP" dir=in action=allow protocol=TCP localport=80 profile=private` |
+| Prefer not to open port 80 | In `pk-sales`: `php artisan serve --host=0.0.0.0`, set `EXPO_PUBLIC_API_URL=http://LAN_IP:8000/api/v1`, allow port 8000 in firewall |
+| Works in Postman on PC, pending on phone | Use PC **LAN IP** in `.env`, not `127.0.0.1` |
 | After `.env` change | `npx.cmd expo start --clear` |
-| Phone can’t reach PC | Same Wi‑Fi; allow Apache/port 8000 in Windows Firewall |
-| `artisan serve` only | Run `php artisan serve --host=0.0.0.0` |
+| `EXPO_PUBLIC_API_URL` uses port **8081** | Wrong host — 8081 is Expo Metro. Use WAMP: `http://LAN_IP/pk-sales/public/api/v1` or `artisan serve`: `http://LAN_IP:8000/api/v1` |
+| iOS Expo Go | Settings → Expo Go → enable **Local Network** |
+| Phone can’t reach PC | Same Wi‑Fi; allow Apache (80) or artisan (8000) in Windows Firewall |
 
-**Phone test:** Safari → `http://YOUR_IP/.../api/v1/sales` should return JSON.
+**Phone test:** On the phone (not PC), Safari → `http://YOUR_IP/pk-sales/public/api/v1/sales` — must return JSON before the app will work.
 
 ### `npm install` ERESOLVE peer dependency errors
 
@@ -161,5 +168,6 @@ Ensure `.npmrc` exists with `legacy-peer-deps=true`, then `npm.cmd install`.
 | 2026-07 | Downgraded **SDK 57 → 54** for App Store Expo Go on physical iPhones |
 | 2026-07 | Added `.npmrc`, expanded `.gitignore`, API timeout + dev URL warnings |
 | 2026-07 | Navigation: back title “Back” (iOS); dynamic header titles on sale/brand screens |
+| 2026-07 | PWA parity: sale likes, card layout (👍 like / ♥ follow), filters on Near Me + Brands + brand sales, sale detail CTA/share updates |
 
 *Add a row here when you ship meaningful changes.*

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import type { SalesSort } from '@/api/endpoints';
+import type { Brand, City } from '@/api/types';
 
 export interface SalesFiltersState {
     brandIds: string[];
@@ -13,6 +14,13 @@ export interface SalesFiltersState {
     latitude: number | null;
     longitude: number | null;
     radius: number;
+}
+
+export type SalesFiltersPage = 'home' | 'nearby' | 'brands' | 'brand-sales';
+
+export interface UseSalesFiltersOptions {
+    page?: SalesFiltersPage;
+    lockedBrandId?: string;
 }
 
 export type AppliedSalesFilters = SalesFiltersState;
@@ -31,10 +39,43 @@ export const defaultSalesFilters: SalesFiltersState = {
     radius: 15,
 };
 
-export function countActiveFilters(filters: SalesFiltersState): number {
+export function mergeEffectiveSalesFilters(
+    filters: SalesFiltersState,
+    options: UseSalesFiltersOptions = {},
+    location?: { latitude: number | null; longitude: number | null },
+): SalesFiltersState {
+    const page = options.page ?? 'home';
+    let next = { ...filters };
+
+    if (page === 'brand-sales' && options.lockedBrandId) {
+        next = { ...next, brandIds: [options.lockedBrandId] };
+    }
+
+    if (page === 'nearby') {
+        next = {
+            ...next,
+            nearMe: true,
+            latitude: location?.latitude ?? next.latitude,
+            longitude: location?.longitude ?? next.longitude,
+        };
+    }
+
+    return next;
+}
+
+export function countActiveFilters(
+    filters: SalesFiltersState,
+    options: {
+        excludeNearMe?: boolean;
+        excludeBrandIds?: boolean;
+        salesOnly?: boolean;
+    } = {},
+): number {
     let count = 0;
 
-    count += filters.brandIds.length;
+    if (!options.excludeBrandIds) {
+        count += filters.brandIds.length;
+    }
 
     if (filters.category) {
         count += 1;
@@ -44,7 +85,7 @@ export function countActiveFilters(filters: SalesFiltersState): number {
         count += 1;
     }
 
-    if (filters.branchId) {
+    if (!options.salesOnly && filters.branchId) {
         count += 1;
     }
 
@@ -52,7 +93,7 @@ export function countActiveFilters(filters: SalesFiltersState): number {
         count += 1;
     }
 
-    if (filters.sort !== 'latest') {
+    if (!options.salesOnly && filters.sort !== 'latest') {
         count += 1;
     }
 
@@ -60,18 +101,68 @@ export function countActiveFilters(filters: SalesFiltersState): number {
         count += 1;
     }
 
-    if (filters.nearMe) {
+    if (!options.excludeNearMe && filters.nearMe) {
         count += 1;
     }
 
     return count;
 }
 
+function countActiveFiltersForPage(filters: SalesFiltersState, page: SalesFiltersPage): number {
+    switch (page) {
+        case 'nearby':
+            return countActiveFilters(filters, { excludeNearMe: true });
+        case 'brand-sales':
+            return countActiveFilters(filters, { excludeBrandIds: true });
+        case 'brands':
+            return countActiveFilters(filters, { salesOnly: true });
+        default:
+            return countActiveFilters(filters);
+    }
+}
+
 export function isDefaultHomeFeed(filters: SalesFiltersState): boolean {
     return countActiveFilters(filters) === 0 && !filters.nearMe;
 }
 
-export function useSalesFilters() {
+export function filterBrandsList(brands: Brand[], filters: SalesFiltersState, cities: City[]): Brand[] {
+    let list = brands;
+
+    if (filters.favoritedOnly) {
+        list = list.filter((brand) => brand.is_favorited);
+    }
+
+    if (filters.category) {
+        list = list.filter((brand) => brand.category === filters.category);
+    }
+
+    if (filters.brandIds.length > 0) {
+        list = list.filter((brand) => filters.brandIds.includes(brand.id));
+    }
+
+    if (filters.cityId) {
+        const city = cities.find((item) => item.id === filters.cityId);
+
+        if (city) {
+            const cityName = city.name.toLowerCase();
+            list = list.filter((brand) => brand.hq_city.toLowerCase() === cityName);
+        }
+    }
+
+    if (filters.search.trim()) {
+        const needle = filters.search.trim().toLowerCase();
+        list = list.filter(
+            (brand) =>
+                brand.name.toLowerCase().includes(needle) ||
+                brand.category.toLowerCase().includes(needle),
+        );
+    }
+
+    return list;
+}
+
+export function useSalesFilters(options: UseSalesFiltersOptions = {}) {
+    const page = options.page ?? 'home';
     const [applied, setApplied] = useState<SalesFiltersState>(defaultSalesFilters);
     const [draft, setDraft] = useState<SalesFiltersState>(defaultSalesFilters);
     const [sheetOpen, setSheetOpen] = useState(false);
@@ -102,10 +193,20 @@ export function useSalesFilters() {
         });
     }, []);
 
-    const applyFilters = useCallback((nextFilters: SalesFiltersState) => {
-        setApplied(nextFilters);
-        setSheetOpen(false);
-    }, []);
+    const applyFilters = useCallback(
+        (nextFilters: SalesFiltersState) => {
+            const persisted =
+                page === 'nearby'
+                    ? { ...nextFilters, nearMe: false, latitude: null, longitude: null }
+                    : page === 'brand-sales'
+                      ? { ...nextFilters, brandIds: [] }
+                      : nextFilters;
+
+            setApplied(persisted);
+            setSheetOpen(false);
+        },
+        [page],
+    );
 
     const clearAll = useCallback(() => {
         setApplied(defaultSalesFilters);
@@ -161,7 +262,8 @@ export function useSalesFilters() {
         applied,
         draft,
         sheetOpen,
-        activeCount: countActiveFilters(applied),
+        activeCount: countActiveFiltersForPage(applied, page),
+        page,
         openSheet,
         closeSheet,
         updateDraft,
@@ -169,6 +271,5 @@ export function useSalesFilters() {
         clearAll,
         removeFilter,
         removeBrand,
-        setApplied,
     };
 }

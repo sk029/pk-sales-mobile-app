@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import type { Brand, Branch, City } from '@/api/types';
 import type { SalesSort } from '@/api/endpoints';
-import type { SalesFiltersState } from '@/hooks/useSalesFilters';
+import type { SalesFiltersPage, SalesFiltersState } from '@/hooks/useSalesFilters';
 import { useAuth } from '@/auth/AuthContext';
 import { useGeolocation } from '@/hooks/useGeolocation';
 import { colors, radius, spacing } from '@/theme';
@@ -18,6 +18,7 @@ import { colors, radius, spacing } from '@/theme';
 interface SalesFilterModalProps {
     visible: boolean;
     draft: SalesFiltersState;
+    page?: SalesFiltersPage;
     brands: Brand[];
     cities: City[];
     branches: Branch[];
@@ -26,6 +27,8 @@ interface SalesFilterModalProps {
     onApply: (filters: SalesFiltersState) => void;
     onClear: () => void;
 }
+
+const radiusOptions = [5, 10, 15, 25, 50];
 
 const sortOptions: { value: SalesSort; label: string }[] = [
     { value: 'latest', label: 'Latest' },
@@ -36,6 +39,7 @@ const sortOptions: { value: SalesSort; label: string }[] = [
 export function SalesFilterModal({
     visible,
     draft,
+    page = 'home',
     brands,
     cities,
     branches,
@@ -75,57 +79,107 @@ export function SalesFilterModal({
         onUpdate({ nearMe: false, latitude: null, longitude: null });
     };
 
+    const handleApply = () => {
+        if (page === 'nearby' || page === 'brands') {
+            onApply({
+                ...draft,
+                nearMe: false,
+                latitude: null,
+                longitude: null,
+            });
+
+            return;
+        }
+
+        onApply(draft);
+    };
+
     return (
         <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
             <View style={styles.container}>
                 <View style={styles.header}>
                     <Text style={styles.title}>Filters</Text>
                     <Pressable onPress={onClose}>
-                        <Text style={styles.close}>Done</Text>
+                        <Text style={styles.close}>Close</Text>
                     </Pressable>
                 </View>
 
-                <ScrollView contentContainerStyle={styles.content}>
+                <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
                     <Text style={styles.label}>Search</Text>
                     <TextInput
                         value={draft.search}
                         onChangeText={(search) => onUpdate({ search })}
-                        placeholder="Search deals..."
+                        placeholder={
+                            page === 'brands' ? 'Search brands or categories...' : 'Search sale text...'
+                        }
                         style={styles.input}
                         placeholderTextColor={colors.textLight}
                     />
 
-                    <Text style={styles.label}>Sort</Text>
-                    <View style={styles.optionRow}>
-                        {sortOptions.map((option) => (
-                            <Pressable
-                                key={option.value}
-                                style={[
-                                    styles.optionChip,
-                                    draft.sort === option.value && styles.optionChipActive,
-                                ]}
-                                onPress={() => onUpdate({ sort: option.value })}
-                            >
-                                <Text
-                                    style={[
-                                        styles.optionText,
-                                        draft.sort === option.value && styles.optionTextActive,
-                                    ]}
-                                >
-                                    {option.label}
-                                </Text>
-                            </Pressable>
-                        ))}
-                    </View>
+                    {page !== 'brands' ? (
+                        <>
+                            <Text style={styles.label}>Sort</Text>
+                            <View style={styles.optionRow}>
+                                {sortOptions.map((option) => (
+                                    <Pressable
+                                        key={option.value}
+                                        style={[
+                                            styles.optionChip,
+                                            draft.sort === option.value && styles.optionChipActive,
+                                        ]}
+                                        onPress={() => onUpdate({ sort: option.value })}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.optionText,
+                                                draft.sort === option.value && styles.optionTextActive,
+                                            ]}
+                                        >
+                                            {option.label}
+                                        </Text>
+                                    </Pressable>
+                                ))}
+                            </View>
+                        </>
+                    ) : null}
 
-                    <View style={styles.switchRow}>
-                        <Text style={styles.switchLabel}>Near me</Text>
-                        <Switch
-                            value={draft.nearMe}
-                            onValueChange={() => enableNearMe()}
-                            trackColor={{ true: colors.primary }}
-                        />
-                    </View>
+                    {page !== 'nearby' && page !== 'brands' ? (
+                        <View style={styles.switchRow}>
+                            <Text style={styles.switchLabel}>Near me</Text>
+                            <Switch
+                                value={draft.nearMe}
+                                onValueChange={() => enableNearMe()}
+                                trackColor={{ true: colors.primary }}
+                            />
+                        </View>
+                    ) : null}
+
+                    {page === 'nearby' ? (
+                        <>
+                            <Text style={styles.label}>Search radius</Text>
+                            <View style={styles.optionRow}>
+                                {radiusOptions.map((radiusKm) => (
+                                    <Pressable
+                                        key={radiusKm}
+                                        style={[
+                                            styles.optionChip,
+                                            draft.radius === radiusKm && styles.optionChipActive,
+                                        ]}
+                                        onPress={() => onUpdate({ radius: radiusKm })}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.optionText,
+                                                draft.radius === radiusKm && styles.optionTextActive,
+                                            ]}
+                                        >
+                                            {radiusKm} km
+                                        </Text>
+                                    </Pressable>
+                                ))}
+                            </View>
+                        </>
+                    ) : null}
 
                     {auth.isAuthenticated ? (
                         <View style={styles.switchRow}>
@@ -169,24 +223,30 @@ export function SalesFilterModal({
                         ))}
                     </View>
 
-                    <Text style={styles.label}>Brands</Text>
-                    <View style={styles.brandList}>
-                        {brands.map((brand) => {
-                            const selected = draft.brandIds.includes(brand.id);
+                    {page !== 'brand-sales' ? (
+                        <>
+                            <Text style={styles.label}>Brands</Text>
+                            <View style={styles.brandList}>
+                                {brands.map((brand) => {
+                                    const selected = draft.brandIds.includes(brand.id);
 
-                            return (
-                                <Pressable
-                                    key={brand.id}
-                                    style={[styles.brandChip, selected && styles.brandChipActive]}
-                                    onPress={() => toggleBrand(brand.id)}
-                                >
-                                    <Text style={[styles.brandText, selected && styles.brandTextActive]}>
-                                        {brand.name}
-                                    </Text>
-                                </Pressable>
-                            );
-                        })}
-                    </View>
+                                    return (
+                                        <Pressable
+                                            key={brand.id}
+                                            style={[styles.brandChip, selected && styles.brandChipActive]}
+                                            onPress={() => toggleBrand(brand.id)}
+                                        >
+                                            <Text
+                                                style={[styles.brandText, selected && styles.brandTextActive]}
+                                            >
+                                                {brand.name}
+                                            </Text>
+                                        </Pressable>
+                                    );
+                                })}
+                            </View>
+                        </>
+                    ) : null}
 
                     <Text style={styles.label}>City</Text>
                     <View style={styles.optionRow}>
@@ -219,7 +279,7 @@ export function SalesFilterModal({
                         ))}
                     </View>
 
-                    {branches.length > 0 ? (
+                    {page !== 'brands' && branches.length > 0 ? (
                         <>
                             <Text style={styles.label}>Branch</Text>
                             <View style={styles.optionRow}>
@@ -264,7 +324,7 @@ export function SalesFilterModal({
                     <Pressable style={styles.clearButton} onPress={onClear}>
                         <Text style={styles.clearButtonText}>Clear all</Text>
                     </Pressable>
-                    <Pressable style={styles.applyButton} onPress={() => onApply(draft)}>
+                    <Pressable style={styles.applyButton} onPress={handleApply}>
                         <Text style={styles.applyButtonText}>Apply filters</Text>
                     </Pressable>
                 </View>
@@ -298,10 +358,13 @@ const styles = StyleSheet.create({
         fontWeight: '600',
         color: colors.primary,
     },
+    scroll: {
+        flex: 1,
+    },
     content: {
         padding: spacing.xl,
         gap: spacing.md,
-        paddingBottom: spacing.xxl * 2,
+        paddingBottom: spacing.lg,
     },
     label: {
         fontSize: 14,

@@ -1,6 +1,7 @@
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Sale } from '@/api/types';
 import { FavoriteButton } from '@/components/FavoriteButton';
+import { LikeButton } from '@/components/LikeButton';
 import { colors, radius, spacing } from '@/theme';
 import { brandAccentColor, formatEndsIn } from '@/utils/format';
 import { shareSale } from '@/utils/share';
@@ -9,6 +10,7 @@ interface SaleCardProps {
     sale: Sale;
     showDistance?: boolean;
     showFavorite?: boolean;
+    showLike?: boolean;
     onPress?: () => void;
 }
 
@@ -16,6 +18,7 @@ export function SaleCard({
     sale,
     showDistance = false,
     showFavorite = true,
+    showLike = true,
     onPress,
 }: SaleCardProps) {
     const accent = brandAccentColor(sale.brand.theme.primary_color);
@@ -56,32 +59,43 @@ export function SaleCard({
                     </View>
                 ) : null}
 
-                {showFavorite ? (
-                    <View style={styles.favoriteWrap}>
-                        <FavoriteButton
-                            brandId={sale.brand.id}
-                            brandName={sale.brand.name}
-                            isFavorited={sale.brand.is_favorited}
-                        />
+                {showLike ? (
+                    <View style={styles.likeWrap}>
+                        <LikeButton saleId={sale.id} isLiked={sale.is_liked} />
                     </View>
                 ) : null}
             </View>
 
             <Pressable onPress={onPress} style={styles.body}>
                 <View style={styles.brandRow}>
-                    {sale.brand.logo_url ? (
-                        <Image source={{ uri: sale.brand.logo_url }} style={styles.logo} />
-                    ) : (
-                        <View style={[styles.logoFallback, { backgroundColor: accent }]}>
-                            <Text style={styles.logoFallbackText}>
-                                {sale.brand.name.slice(0, 2).toUpperCase()}
+                    <View style={styles.brandInfo}>
+                        {sale.brand.logo_url ? (
+                            <Image source={{ uri: sale.brand.logo_url }} style={styles.logo} />
+                        ) : (
+                            <View style={[styles.logoFallback, { backgroundColor: accent }]}>
+                                <Text style={styles.logoFallbackText}>
+                                    {sale.brand.name.slice(0, 2).toUpperCase()}
+                                </Text>
+                            </View>
+                        )}
+                        <View style={styles.brandMeta}>
+                            <Text style={styles.brandName} numberOfLines={1}>
+                                {sale.brand.name}
+                            </Text>
+                            <Text style={styles.brandCategory} numberOfLines={1}>
+                                {sale.brand.category}
                             </Text>
                         </View>
-                    )}
-                    <View style={styles.brandMeta}>
-                        <Text style={styles.brandName}>{sale.brand.name}</Text>
-                        <Text style={styles.brandCategory}>{sale.brand.category}</Text>
                     </View>
+                    {showFavorite ? (
+                        <FavoriteButton
+                            brandId={sale.brand.id}
+                            brandName={sale.brand.name}
+                            isFavorited={sale.brand.is_favorited}
+                            size="sm"
+                            variant="inline"
+                        />
+                    ) : null}
                 </View>
                 <Text style={styles.discount}>{sale.discount_text ?? 'Special offer'}</Text>
                 <Text style={styles.endsIn}>{formatEndsIn(sale.end_date)}</Text>
@@ -164,7 +178,7 @@ const styles = StyleSheet.create({
         fontSize: 11,
         fontWeight: '600',
     },
-    favoriteWrap: {
+    likeWrap: {
         position: 'absolute',
         top: spacing.md,
         right: spacing.md,
@@ -176,7 +190,15 @@ const styles = StyleSheet.create({
     brandRow: {
         flexDirection: 'row',
         alignItems: 'center',
+        justifyContent: 'space-between',
         gap: spacing.sm,
+    },
+    brandInfo: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.sm,
+        minWidth: 0,
     },
     logo: {
         width: 32,
@@ -199,6 +221,7 @@ const styles = StyleSheet.create({
     },
     brandMeta: {
         flex: 1,
+        minWidth: 0,
     },
     brandName: {
         fontSize: 14,

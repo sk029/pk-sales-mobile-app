@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/AuthContext';
 import { ActiveFilterChips } from '@/components/ActiveFilterChips';
+import { FilterButton } from '@/components/FilterButton';
 import { HomeHighlights } from '@/components/HomeHighlights';
 import { SaleCard } from '@/components/SaleCard';
 import { SalesFilterModal } from '@/components/SalesFilterModal';
@@ -17,7 +18,7 @@ import {
     useFollowingHighlightsQuery,
 } from '@/hooks/useApi';
 import { isDefaultHomeFeed, useSalesFilters } from '@/hooks/useSalesFilters';
-import { colors, radius, spacing } from '@/theme';
+import { colors, spacing } from '@/theme';
 
 export default function HomeScreen() {
     const router = useRouter();
@@ -74,16 +75,7 @@ export default function HomeScreen() {
                 <ScreenHeader
                     title="Today's Deals"
                     subtitle="Verified sales from top Pakistani brands"
-                    action={
-                        <Pressable style={styles.filterButton} onPress={openSheet}>
-                            <Text style={styles.filterButtonText}>Filter</Text>
-                            {activeCount > 0 ? (
-                                <View style={styles.filterBadge}>
-                                    <Text style={styles.filterBadgeText}>{activeCount}</Text>
-                                </View>
-                            ) : null}
-                        </Pressable>
-                    }
+                    action={<FilterButton activeCount={activeCount} onPress={openSheet} />}
                 />
 
                 <ActiveFilterChips
@@ -108,7 +100,11 @@ export default function HomeScreen() {
 
                 {salesQuery.isError ? (
                     <ErrorState
-                        message="Could not load sales."
+                        message={
+                            salesQuery.error instanceof Error
+                                ? salesQuery.error.message
+                                : 'Could not load sales.'
+                        }
                         onRetry={() => salesQuery.refetch()}
                     />
                 ) : null}
@@ -132,6 +128,7 @@ export default function HomeScreen() {
             <SalesFilterModal
                 visible={sheetOpen}
                 draft={draft}
+                page="home"
                 brands={brandsQuery.data ?? []}
                 cities={citiesQuery.data ?? []}
                 branches={branchesQuery.data ?? []}
@@ -152,35 +149,5 @@ const styles = StyleSheet.create({
     content: {
         padding: spacing.xl,
         paddingBottom: spacing.xxl * 2,
-    },
-    filterButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: spacing.sm,
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.md,
-        paddingHorizontal: spacing.lg,
-        paddingVertical: spacing.md,
-    },
-    filterButtonText: {
-        fontSize: 14,
-        fontWeight: '600',
-        color: colors.text,
-    },
-    filterBadge: {
-        minWidth: 20,
-        height: 20,
-        borderRadius: 10,
-        backgroundColor: colors.primary,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: 4,
-    },
-    filterBadgeText: {
-        color: colors.white,
-        fontSize: 11,
-        fontWeight: '700',
     },
 });

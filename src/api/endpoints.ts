@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { apiFetch } from './client';
+import { unwrapItem, unwrapList, unwrapPaginated } from './unwrap';
 import type {
     AuthResponse,
     Brand,
@@ -94,11 +95,11 @@ export function fetchSales(query: SalesQuery = {}): Promise<PaginatedResponse<Sa
     const params = buildSalesParams(query);
     const suffix = params.toString() ? `?${params.toString()}` : '';
 
-    return apiFetch<PaginatedResponse<Sale>>(`/sales${suffix}`);
+    return apiFetch<unknown>(`/sales${suffix}`).then((response) => unwrapPaginated<Sale>(response, 'sales list'));
 }
 
 export function fetchSale(id: number): Promise<Sale> {
-    return apiFetch<{ data: Sale }>(`/sales/${id}`).then((response) => response.data);
+    return apiFetch<unknown>(`/sales/${id}`).then((response) => unwrapItem<Sale>(response, 'sale'));
 }
 
 export function fetchNearbySales(
@@ -114,15 +115,17 @@ export function fetchNearbySales(
         radius,
     });
 
-    return apiFetch<PaginatedResponse<Sale>>(`/sales/nearby?${params.toString()}`);
+    return apiFetch<unknown>(`/sales/nearby?${params.toString()}`).then((response) =>
+        unwrapPaginated<Sale>(response, 'nearby sales'),
+    );
 }
 
 export function fetchBrands(): Promise<Brand[]> {
-    return apiFetch<{ data: Brand[] }>('/brands').then((response) => response.data);
+    return apiFetch<unknown>('/brands').then((response) => unwrapList<Brand>(response, 'brands'));
 }
 
 export function fetchCities(): Promise<City[]> {
-    return apiFetch<{ data: City[] }>('/cities').then((response) => response.data);
+    return apiFetch<unknown>('/cities').then((response) => unwrapList<City>(response, 'cities'));
 }
 
 export function fetchBranches(brandIds: string[] = [], cityId?: number): Promise<Branch[]> {
@@ -138,11 +141,11 @@ export function fetchBranches(brandIds: string[] = [], cityId?: number): Promise
 
     const suffix = params.toString() ? `?${params.toString()}` : '';
 
-    return apiFetch<{ data: Branch[] }>(`/branches${suffix}`).then((response) => response.data);
+    return apiFetch<unknown>(`/branches${suffix}`).then((response) => unwrapList<Branch>(response, 'branches'));
 }
 
 export function fetchCategories(): Promise<string[]> {
-    return apiFetch<{ data: string[] }>('/categories').then((response) => response.data);
+    return apiFetch<unknown>('/categories').then((response) => unwrapList<string>(response, 'categories'));
 }
 
 export function login(email: string, password: string): Promise<AuthResponse> {
@@ -202,7 +205,9 @@ export function fetchFavorites(page = 1, perPage = 15): Promise<PaginatedRespons
         per_page: String(perPage),
     });
 
-    return apiFetch<PaginatedResponse<Brand>>(`/favorites?${params.toString()}`, {}, true);
+    return apiFetch<unknown>(`/favorites?${params.toString()}`, {}, true).then((response) =>
+        unwrapPaginated<Brand>(response, 'favorites'),
+    );
 }
 
 export function addFavorite(brandId: string): Promise<{ message: string; is_favorited: boolean }> {
@@ -216,6 +221,22 @@ export function addFavorite(brandId: string): Promise<{ message: string; is_favo
 export function removeFavorite(brandId: string): Promise<{ message: string; is_favorited: boolean }> {
     return apiFetch<{ message: string; is_favorited: boolean }>(
         `/favorites/${brandId}`,
+        { method: 'DELETE' },
+        true,
+    );
+}
+
+export function likeSale(saleId: number): Promise<{ message: string; is_liked: boolean }> {
+    return apiFetch<{ message: string; is_liked: boolean }>(
+        `/sales/${saleId}/like`,
+        { method: 'POST' },
+        true,
+    );
+}
+
+export function unlikeSale(saleId: number): Promise<{ message: string; is_liked: boolean }> {
+    return apiFetch<{ message: string; is_liked: boolean }>(
+        `/sales/${saleId}/like`,
         { method: 'DELETE' },
         true,
     );
