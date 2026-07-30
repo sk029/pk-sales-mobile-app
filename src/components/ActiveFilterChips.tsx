@@ -1,7 +1,11 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import type { SalesSort } from '@/api/endpoints';
 import type { Brand, Branch, City } from '@/api/types';
-import type { SalesFiltersPage, SalesFiltersState } from '@/hooks/useSalesFilters';
-import { colors, radius, spacing } from '@/theme';
+import { useBankCardsQuery, useBanksQuery } from '@/hooks/useApi';
+import { getDefaultSort, type SalesFiltersPage, type SalesFiltersState } from '@/hooks/useSalesFilters';
+import { useTheme } from '@/theme/ThemeContext';
+import { radius, spacing, type AppColors } from '@/theme';
 
 interface ActiveFilterChipsProps {
     filters: SalesFiltersState;
@@ -14,6 +18,13 @@ interface ActiveFilterChipsProps {
     onClearAll: () => void;
 }
 
+const sortLabels: Record<SalesSort, string> = {
+    popular: 'Most popular',
+    latest: 'Latest',
+    ending_soon: 'Ending soon',
+    discount: 'Biggest discount',
+};
+
 export function ActiveFilterChips({
     filters,
     brands,
@@ -24,6 +35,10 @@ export function ActiveFilterChips({
     onRemoveBrand,
     onClearAll,
 }: ActiveFilterChipsProps) {
+    const { colors } = useTheme();
+    const styles = useMemo(() => createStyles(colors), [colors]);
+    const banksQuery = useBanksQuery();
+    const bankCardsQuery = useBankCardsQuery(filters.bankId ?? undefined);
     const chips: { key: string; label: string; onRemove: () => void }[] = [];
 
     if (page !== 'brand-sales') {
@@ -67,22 +82,66 @@ export function ActiveFilterChips({
         });
     }
 
-    if (page !== 'brands' && filters.sort !== 'latest') {
-        const sortLabel =
-            filters.sort === 'ending_soon' ? 'Ending soon' : 'Highest discount';
-        chips.push({ key: 'sort', label: sortLabel, onRemove: () => onRemove('sort') });
+    if (page !== 'brands' && filters.sort !== getDefaultSort(page)) {
+        chips.push({
+            key: 'sort',
+            label: sortLabels[filters.sort],
+            onRemove: () => onRemove('sort'),
+        });
     }
 
     if (filters.favoritedOnly) {
         chips.push({
             key: 'following',
-            label: 'Following only',
+            label: 'Following',
             onRemove: () => onRemove('favoritedOnly'),
         });
     }
 
     if (page !== 'nearby' && page !== 'brands' && filters.nearMe) {
         chips.push({ key: 'near', label: 'Near me', onRemove: () => onRemove('nearMe') });
+    }
+
+    if (filters.hasCardOffers) {
+        chips.push({
+            key: 'has-card-offers',
+            label: 'Has card offers',
+            onRemove: () => onRemove('hasCardOffers'),
+        });
+    }
+
+    if (filters.bankId) {
+        const bank = banksQuery.data?.find((item) => item.id === filters.bankId);
+        chips.push({
+            key: 'card-bank',
+            label: bank?.short_code ?? bank?.name ?? 'Bank',
+            onRemove: () => onRemove('bankId'),
+        });
+    }
+
+    if (filters.bankCardId) {
+        const card = bankCardsQuery.data?.find((item) => item.id === filters.bankCardId);
+        chips.push({
+            key: 'card',
+            label: card?.name ?? 'Card',
+            onRemove: () => onRemove('bankCardId'),
+        });
+    }
+
+    if (filters.cardKind) {
+        chips.push({
+            key: 'card-kind',
+            label: filters.cardKind === 'credit' ? 'Credit cards' : 'Debit cards',
+            onRemove: () => onRemove('cardKind'),
+        });
+    }
+
+    if (filters.ownedCardsOnly) {
+        chips.push({
+            key: 'my-cards',
+            label: 'My cards',
+            onRemove: () => onRemove('ownedCardsOnly'),
+        });
     }
 
     if (chips.length === 0) {
@@ -109,44 +168,48 @@ export function ActiveFilterChips({
     );
 }
 
-const styles = StyleSheet.create({
-    container: {
-        marginBottom: spacing.md,
-    },
-    row: {
-        gap: spacing.sm,
-        paddingRight: spacing.lg,
-    },
-    chip: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: spacing.xs,
-        backgroundColor: '#ccfbf1',
-        borderRadius: radius.full,
-        paddingHorizontal: spacing.md,
-        paddingVertical: spacing.sm,
-    },
-    chipText: {
-        fontSize: 12,
-        fontWeight: '600',
-        color: colors.primaryDark,
-    },
-    chipClose: {
-        fontSize: 16,
-        color: colors.primaryDark,
-        lineHeight: 16,
-    },
-    clearChip: {
-        borderRadius: radius.full,
-        borderWidth: 1,
-        borderColor: colors.border,
-        paddingHorizontal: spacing.md,
-        paddingVertical: spacing.sm,
-        justifyContent: 'center',
-    },
-    clearText: {
-        fontSize: 12,
-        fontWeight: '600',
-        color: colors.textMuted,
-    },
-});
+function createStyles(colors: AppColors) {
+    return StyleSheet.create({
+        container: {
+            marginBottom: spacing.md,
+        },
+        row: {
+            gap: spacing.sm,
+            paddingRight: spacing.lg,
+        },
+        chip: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: spacing.xs,
+            backgroundColor: 'rgba(255, 77, 141, 0.1)',
+            borderWidth: 1,
+            borderColor: 'rgba(255, 77, 141, 0.35)',
+            borderRadius: radius.full,
+            paddingHorizontal: spacing.md,
+            paddingVertical: spacing.sm,
+        },
+        chipText: {
+            fontSize: 12,
+            fontWeight: '600',
+            color: colors.limeTxt,
+        },
+        chipClose: {
+            fontSize: 16,
+            color: colors.limeTxt,
+            lineHeight: 16,
+        },
+        clearChip: {
+            borderRadius: radius.full,
+            borderWidth: 1,
+            borderColor: colors.border,
+            paddingHorizontal: spacing.md,
+            paddingVertical: spacing.sm,
+            justifyContent: 'center',
+        },
+        clearText: {
+            fontSize: 12,
+            fontWeight: '600',
+            color: colors.textMuted,
+        },
+    });
+}

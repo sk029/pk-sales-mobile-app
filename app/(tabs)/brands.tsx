@@ -1,21 +1,24 @@
 import { useMemo } from 'react';
 import { useRouter } from 'expo-router';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Brand } from '@/api/types';
 import { ActiveFilterChips } from '@/components/ActiveFilterChips';
+import { BrandLogo } from '@/components/BrandLogo';
 import { FavoriteButton } from '@/components/FavoriteButton';
 import { FilterButton } from '@/components/FilterButton';
 import { SalesFilterModal } from '@/components/SalesFilterModal';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { EmptyState, ErrorState, LoadingGrid } from '@/components/States';
 import { useBrandsQuery, useCitiesQuery } from '@/hooks/useApi';
-import { brandAccentColor } from '@/utils/format';
 import { filterBrandsList, useSalesFilters } from '@/hooks/useSalesFilters';
-import { colors, radius, spacing } from '@/theme';
+import { useTheme } from '@/theme/ThemeContext';
+import { fonts, radius, spacing, TAB_BAR_INSET, type AppColors } from '@/theme';
 
 export default function BrandsScreen() {
     const router = useRouter();
+    const { colors } = useTheme();
+    const styles = useMemo(() => createStyles(colors), [colors]);
     const {
         applied,
         draft,
@@ -113,90 +116,137 @@ export default function BrandsScreen() {
 }
 
 function BrandTile({ brand, onPress }: { brand: Brand; onPress: () => void }) {
-    const accent = brandAccentColor(brand.theme.primary_color);
+    const { colors } = useTheme();
+    const styles = useMemo(() => createStyles(colors), [colors]);
+    const hasBadges = Boolean(brand.live_sales_count || brand.has_card_offers);
 
     return (
         <View style={styles.tile}>
             <View style={styles.favoriteWrap}>
-                <FavoriteButton brandId={brand.id} brandName={brand.name} isFavorited={brand.is_favorited} />
+                <FavoriteButton
+                    brandId={brand.id}
+                    brandName={brand.name}
+                    isFavorited={brand.is_favorited}
+                    surface="card"
+                />
             </View>
-            <Pressable onPress={onPress} style={styles.tilePressable}>
-                <View style={[styles.logoWrap, { backgroundColor: accent }]}>
-                    {brand.logo_url ? (
-                        <Image source={{ uri: brand.logo_url }} style={styles.logo} />
-                    ) : (
-                        <Text style={styles.logoFallback}>{brand.name.slice(0, 2).toUpperCase()}</Text>
-                    )}
+            <Pressable onPress={onPress}>
+                <View style={styles.logoArea}>
+                    <BrandLogo brand={brand} size="brandGrid" />
                 </View>
-                <Text style={styles.brandName}>{brand.name}</Text>
-                <Text style={styles.brandCategory}>{brand.category}</Text>
-                <Text style={styles.brandCity}>{brand.hq_city}</Text>
+                <View style={styles.tileBody}>
+                    <Text style={styles.brandName} numberOfLines={1}>
+                        {brand.name}
+                    </Text>
+                    {hasBadges ? (
+                        <View style={styles.badgeRow}>
+                            {brand.live_sales_count ? (
+                                <View style={styles.liveBadge}>
+                                    <Text style={styles.liveBadgeText}>
+                                        🔥 {brand.live_sales_count} live
+                                    </Text>
+                                </View>
+                            ) : null}
+                            {brand.has_card_offers ? (
+                                <View style={styles.cardBadge}>
+                                    <Text style={styles.cardBadgeText}>
+                                        {brand.top_card_discount_percent
+                                            ? `Card up to ${brand.top_card_discount_percent}%`
+                                            : 'Card offer'}
+                                    </Text>
+                                </View>
+                            ) : null}
+                        </View>
+                    ) : null}
+                </View>
             </Pressable>
         </View>
     );
 }
 
-const styles = StyleSheet.create({
-    safe: {
-        flex: 1,
-        backgroundColor: colors.background,
-    },
-    content: {
-        padding: spacing.xl,
-        paddingBottom: spacing.xxl * 2,
-    },
-    grid: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: spacing.md,
-    },
-    tile: {
-        width: '47%',
-        backgroundColor: colors.surface,
-        borderRadius: radius.xl,
-        borderWidth: 1,
-        borderColor: colors.border,
-        padding: spacing.lg,
-        position: 'relative',
-    },
-    favoriteWrap: {
-        position: 'absolute',
-        top: spacing.sm,
-        right: spacing.sm,
-        zIndex: 1,
-    },
-    tilePressable: {
-        gap: spacing.xs,
-    },
-    logoWrap: {
-        width: 56,
-        height: 56,
-        borderRadius: radius.lg,
-        alignItems: 'center',
-        justifyContent: 'center',
-        overflow: 'hidden',
-        marginBottom: spacing.sm,
-    },
-    logo: {
-        width: '100%',
-        height: '100%',
-    },
-    logoFallback: {
-        color: colors.white,
-        fontWeight: '700',
-        fontSize: 14,
-    },
-    brandName: {
-        fontSize: 14,
-        fontWeight: '700',
-        color: colors.text,
-    },
-    brandCategory: {
-        fontSize: 12,
-        color: colors.textMuted,
-    },
-    brandCity: {
-        fontSize: 12,
-        color: colors.textLight,
-    },
-});
+function createStyles(colors: AppColors) {
+    return StyleSheet.create({
+        safe: {
+            flex: 1,
+            backgroundColor: colors.background,
+        },
+        content: {
+            padding: spacing.xl,
+            paddingBottom: TAB_BAR_INSET + spacing.xxl,
+        },
+        grid: {
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            rowGap: spacing.md,
+        },
+        tile: {
+            width: '48%',
+            backgroundColor: colors.card,
+            borderRadius: radius.xl,
+            borderWidth: 1,
+            borderColor: colors.border,
+            overflow: 'hidden',
+            position: 'relative',
+        },
+        favoriteWrap: {
+            position: 'absolute',
+            top: spacing.sm,
+            right: spacing.sm,
+            zIndex: 1,
+        },
+        logoArea: {
+            aspectRatio: 2,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: colors.card2,
+            paddingTop: spacing.sm,
+            paddingHorizontal: spacing.md,
+            overflow: 'hidden',
+        },
+        tileBody: {
+            paddingHorizontal: spacing.md,
+            paddingBottom: spacing.md,
+            paddingTop: spacing.sm,
+            alignItems: 'center',
+            gap: 6,
+        },
+        brandName: {
+            fontSize: 12,
+            fontWeight: '500',
+            color: colors.textMuted,
+            textAlign: 'center',
+            fontFamily: fonts.sansMedium,
+        },
+        badgeRow: {
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+            gap: 4,
+        },
+        liveBadge: {
+            borderRadius: radius.full,
+            backgroundColor: 'rgba(255, 77, 141, 0.15)',
+            paddingHorizontal: 8,
+            paddingVertical: 2,
+        },
+        liveBadgeText: {
+            fontSize: 10,
+            fontWeight: '700',
+            color: colors.pink,
+            fontFamily: fonts.sansBold,
+        },
+        cardBadge: {
+            borderRadius: radius.full,
+            backgroundColor: 'rgba(255, 77, 141, 0.15)',
+            paddingHorizontal: 8,
+            paddingVertical: 2,
+        },
+        cardBadgeText: {
+            fontSize: 10,
+            fontWeight: '700',
+            color: colors.limeTxt,
+            fontFamily: fonts.sansBold,
+        },
+    });
+}

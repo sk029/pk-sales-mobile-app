@@ -16,7 +16,7 @@ Native **iOS + Android** customer app for the PK Sales platform. Built with **Ex
 | Layer | Choice |
 |-------|--------|
 | Framework | **Expo SDK 54** + **Expo Router** |
-| UI | React Native `StyleSheet` (teal brand `#0f766e`) |
+| UI | React Native `StyleSheet` + light/dark themes (BrandSale lime `#c9ff2e`, matched to PWA) |
 | Server state | TanStack Query v5 |
 | Auth storage | `expo-secure-store` (Sanctum Bearer tokens) |
 | Location | `expo-location` (Near Me tab) |
@@ -87,15 +87,21 @@ Or use **cmd.exe**, or run once: `Set-ExecutionPolicy -Scope CurrentUser RemoteS
 
 ## Features (v1)
 
-- Browse verified sales with filters (brands, category, city, branch, search, sort, following)
-- **Near Me** — geolocation + same filters as Home (radius 5–50 km)
+- Browse verified sales with filters (searchable brands/cities, category API, sort incl. **Most popular**, following, near me)
+- **Deal of the Day** hero on Home (default feed)
+- Light/dark appearance (`brandsale_theme`); **hot pink** accent `#ff4d8d` (matches PWA `--bs-lime`)
+- **Discount heat tiers** — logo-first sale cards with % hero tile (no promo images; matches PWA)
+- **Near Me** — geolocation + List/Map toggle (branch pins via `/branches/nearby`) + filters (radius 5–50 km)
 - **Brands** — directory with filter sheet (search, category, city, following)
 - **Brand sales** — per-brand deals with filters
-- **Sale likes** — thumbs up on cards and detail (`POST/DELETE /sales/{id}/like`)
-- **Follow brands** — heart icon on card body / brand tiles (`/favorites/{brand}`)
-- Sale detail — like beside discount text; **Share With Friends**; single **Visit {brand}** (`source_url` → `website_url` fallback)
-- Account — register, login, favorites list
-- **Push notifications:** not in v1 (PWA Web Push only; FCM/APNs planned later)
+- **Cards** — bank card discounts feed (`/card-offers`), offer detail, My Cards management
+- **Save deals** — bookmark on cards and detail (`POST/DELETE /saved-sales/{id}`), same as PWA
+- **Follow brands** — heart on brand tiles / Follow pill on sale & brand detail (`/favorites/{brand}`)
+- **Saved** (via Account) — Saved deals / Brands / Alerts (matches PWA Saved & Alerts)
+- Sale detail — hero + countdown + sticky **reminder bell** (saves deal) + **Shop this sale**
+- Account — register, login; links to Saved hub and My Cards
+- Bottom nav — Home · Near Me · Brands · **Cards** · Me (PWA SVG icons)
+- **Push notifications:** reminder saves the deal server-side; native FCM/APNs planned later
 
 ## Project structure
 
@@ -169,5 +175,10 @@ Ensure `.npmrc` exists with `legacy-peer-deps=true`, then `npm.cmd install`.
 | 2026-07 | Added `.npmrc`, expanded `.gitignore`, API timeout + dev URL warnings |
 | 2026-07 | Navigation: back title “Back” (iOS); dynamic header titles on sale/brand screens |
 | 2026-07 | PWA parity: sale likes, card layout (👍 like / ♥ follow), filters on Near Me + Brands + brand sales, sale detail CTA/share updates |
-
-*Add a row here when you ship meaningful changes.*
+| 2026-07 | UI parity with BrandSale PWA: dark/lime theme, SaleCard (share + bookmark save, countdown, location), Follow pill/heart, filter icon + lime chips, sale detail hero + sticky Shop CTA |
+| 2026-07 | Reminder bell on sale detail; Saved tab (deals/brands/alerts); PWA bottom-nav SVG icons (5 tabs) |
+| 2026-07 | Near Me List/Map toggle with `react-native-maps` + `/branches/nearby` (PWA parity) |
+| 2026-07 | PWA parity: light/dark Appearance (AsyncStorage), discount heat tiers on SaleCard, searchable brand/city filter sheet |
+| 2026-07 | BrandSale logo in screen headers (light/dark wordmark from PWA branding) |
+| 2026-07 | PWA visual sync: hot pink accent (#ff4d8d), Inter/Space Grotesk fonts, floating tab bar, brand story rail, category chips, home search |
+| 2026-07 | PWA parity pass: filter chip fix + clear-all, share icon/URL, compact SaleCard, sale likes + related carousel, tracked shop URL, system theme, brand logo URL resolution |

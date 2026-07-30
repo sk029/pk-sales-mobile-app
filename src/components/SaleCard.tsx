@@ -1,245 +1,330 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useMemo } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Sale } from '@/api/types';
-import { FavoriteButton } from '@/components/FavoriteButton';
+import { BrandLogo } from '@/components/BrandLogo';
 import { LikeButton } from '@/components/LikeButton';
-import { colors, radius, spacing } from '@/theme';
-import { brandAccentColor, formatEndsIn } from '@/utils/format';
-import { shareSale } from '@/utils/share';
+import { SaleDiscountHero } from '@/components/SaleDiscountHero';
+import { SaveButton } from '@/components/SaveButton';
+import { ShareIconButton } from '@/components/ShareIconButton';
+import { useTheme } from '@/theme/ThemeContext';
+import { fonts, radius, spacing, type AppColors } from '@/theme';
+import { formatCountdownShort, useCountdown } from '@/utils/countdown';
+import { discountTier, tierGradient } from '@/utils/discountTier';
+import { formatLocationLabel } from '@/utils/format';
+import { getSaleShareContent, getSaleShareUrl } from '@/utils/share';
 
 interface SaleCardProps {
     sale: Sale;
     showDistance?: boolean;
-    showFavorite?: boolean;
+    showSave?: boolean;
+    showShare?: boolean;
     showLike?: boolean;
+    layout?: 'full' | 'compact';
     onPress?: () => void;
 }
 
 export function SaleCard({
     sale,
     showDistance = false,
-    showFavorite = true,
+    showSave = true,
+    showShare = true,
     showLike = true,
+    layout = 'full',
     onPress,
 }: SaleCardProps) {
-    const accent = brandAccentColor(sale.brand.theme.primary_color);
-    const image = sale.images[0] ?? null;
+    const { colors } = useTheme();
+    const styles = useMemo(() => createStyles(colors), [colors]);
 
-    return (
-        <View style={styles.card}>
-            <View style={styles.imageWrap}>
-                <Pressable onPress={onPress} style={styles.imagePressable}>
-                    {image ? (
-                        <Image source={{ uri: image }} style={styles.image} resizeMode="cover" />
-                    ) : (
-                        <View style={[styles.placeholder, { backgroundColor: accent }]}>
-                            <Text style={styles.placeholderText}>
-                                {sale.discount_pct_max ? `${sale.discount_pct_max}%` : 'SALE'}
-                            </Text>
-                        </View>
-                    )}
-                </Pressable>
+    const tier = discountTier(sale.discount_pct_max);
+    const heat = tier ? colors.heat[tier] : null;
+    const heroGradient = tier ? tierGradient(tier) : null;
+    const countdown = useCountdown(sale.end_date, 'minute');
+    const primaryLocation = sale.locations[0] ?? null;
+    const endingSoon = countdown.days === 0 && !countdown.expired;
+    const isFullLayout = layout === 'full';
+    const share = getSaleShareContent(sale);
+    const shareUrl = getSaleShareUrl(sale.id);
 
-                <Pressable
-                    style={styles.shareButton}
-                    onPress={() => shareSale(sale)}
-                    accessibilityLabel="Share sale"
-                >
-                    <Text style={styles.shareIcon}>↗</Text>
-                </Pressable>
+    const locationLabel = primaryLocation
+        ? formatLocationLabel(
+              primaryLocation.scope,
+              primaryLocation.city?.name,
+              primaryLocation.branch?.area,
+          )
+        : null;
 
-                {sale.discount_pct_max ? (
-                    <View style={[styles.badge, { backgroundColor: accent }]}>
-                        <Text style={styles.badgeText}>Up to {sale.discount_pct_max}% off</Text>
-                    </View>
-                ) : null}
+    const heroContent = (
+        <>
+            <BrandLogo brand={sale.brand} size="tile" />
+            <SaleDiscountHero
+                discountPctMax={sale.discount_pct_max}
+                tier={tier}
+                layout="compact"
+                variant={tier ? 'overlay' : 'boxed'}
+            />
+        </>
+    );
 
-                {showDistance && sale.distance_km !== undefined ? (
-                    <View style={styles.distanceBadge}>
-                        <Text style={styles.distanceText}>{sale.distance_km.toFixed(1)} km</Text>
-                    </View>
-                ) : null}
+    const locationPill = locationLabel ? (
+        <View style={[styles.pill, !isFullLayout && styles.pillCompactLocation]}>
+            <Text style={styles.pillText} numberOfLines={1}>
+                📍 {locationLabel}
+            </Text>
+        </View>
+    ) : !isFullLayout ? (
+        <View style={styles.pillSpacer} />
+    ) : null;
 
+    const countdownPill = (
+        <View style={[styles.pill, !isFullLayout && styles.pillCompactCountdown]}>
+            <Text style={styles.pillText}>⏳ {formatCountdownShort(sale.end_date)}</Text>
+        </View>
+    );
+
+    const metadataPills = (
+        <View style={[styles.pills, !isFullLayout && styles.pillsCompact]}>
+            {locationPill}
+            {countdownPill}
+            {isFullLayout && showDistance && sale.distance_km !== undefined ? (
+                <View style={[styles.pill, styles.distancePill]}>
+                    <Text style={styles.distanceText}>{sale.distance_km.toFixed(1)} km</Text>
+                </View>
+            ) : null}
+            {isFullLayout && endingSoon ? (
+                <View style={[styles.pill, styles.endingSoonPill]}>
+                    <Text style={styles.endingSoonText}>ending soon</Text>
+                </View>
+            ) : null}
+        </View>
+    );
+
+    const actionButtons =
+        showLike || showShare || showSave ? (
+            <View style={styles.actions}>
                 {showLike ? (
-                    <View style={styles.likeWrap}>
-                        <LikeButton saleId={sale.id} isLiked={sale.is_liked} />
-                    </View>
+                    <LikeButton saleId={sale.id} isLiked={sale.is_liked} size="sm" />
+                ) : null}
+                {showShare ? (
+                    <ShareIconButton
+                        title={share.title}
+                        text={share.text}
+                        url={shareUrl}
+                        saleId={sale.id}
+                        size="sm"
+                    />
+                ) : null}
+                {showSave ? (
+                    <SaveButton saleId={sale.id} isSaved={sale.is_saved} size="sm" />
                 ) : null}
             </View>
+        ) : null;
 
-            <Pressable onPress={onPress} style={styles.body}>
-                <View style={styles.brandRow}>
-                    <View style={styles.brandInfo}>
-                        {sale.brand.logo_url ? (
-                            <Image source={{ uri: sale.brand.logo_url }} style={styles.logo} />
-                        ) : (
-                            <View style={[styles.logoFallback, { backgroundColor: accent }]}>
-                                <Text style={styles.logoFallbackText}>
-                                    {sale.brand.name.slice(0, 2).toUpperCase()}
-                                </Text>
-                            </View>
-                        )}
-                        <View style={styles.brandMeta}>
-                            <Text style={styles.brandName} numberOfLines={1}>
+    return (
+        <Pressable
+            onPress={onPress}
+            style={({ pressed }) => [
+                styles.card,
+                heat ? { borderColor: heat.border } : null,
+                pressed && styles.cardPressed,
+            ]}
+        >
+            {heroGradient ? (
+                <LinearGradient
+                    colors={heroGradient.colors as [string, string, ...string[]]}
+                    locations={heroGradient.locations as [number, number, ...number[]] | undefined}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={[
+                        styles.hero,
+                        !isFullLayout && styles.heroCompact,
+                        !isFullLayout && styles.heroCompactGrouped,
+                    ]}
+                >
+                    {heroContent}
+                </LinearGradient>
+            ) : (
+                <View
+                    style={[
+                        styles.hero,
+                        styles.heroDefault,
+                        !isFullLayout && styles.heroCompact,
+                        !isFullLayout && styles.heroCompactGrouped,
+                    ]}
+                >
+                    {heroContent}
+                </View>
+            )}
+
+            <View style={[styles.body, !isFullLayout && styles.bodyCompact]}>
+                {isFullLayout ? (
+                    <View style={styles.bodyTop}>
+                        <View style={styles.meta}>
+                            <Text
+                                style={[styles.brandName, tier ? { color: heat?.text } : null]}
+                                numberOfLines={1}
+                            >
                                 {sale.brand.name}
                             </Text>
-                            <Text style={styles.brandCategory} numberOfLines={1}>
-                                {sale.brand.category}
+                            <Text style={styles.discount} numberOfLines={2}>
+                                {sale.discount_text ?? 'Special offer'}
                             </Text>
+                            {metadataPills}
                         </View>
+                        {actionButtons}
                     </View>
-                    {showFavorite ? (
-                        <FavoriteButton
-                            brandId={sale.brand.id}
-                            brandName={sale.brand.name}
-                            isFavorited={sale.brand.is_favorited}
-                            size="sm"
-                            variant="inline"
-                        />
-                    ) : null}
-                </View>
-                <Text style={styles.discount}>{sale.discount_text ?? 'Special offer'}</Text>
-                <Text style={styles.endsIn}>{formatEndsIn(sale.end_date)}</Text>
-            </Pressable>
-        </View>
+                ) : (
+                    <>
+                        <View style={styles.bodyTop}>
+                            <View style={styles.meta}>
+                                <Text
+                                    style={[styles.brandName, tier ? { color: heat?.text } : null]}
+                                    numberOfLines={1}
+                                >
+                                    {sale.brand.name}
+                                </Text>
+                                <Text style={styles.discount} numberOfLines={1}>
+                                    {sale.discount_text ?? 'Special offer'}
+                                </Text>
+                            </View>
+                            {actionButtons}
+                        </View>
+                        {metadataPills}
+                    </>
+                )}
+            </View>
+        </Pressable>
     );
 }
 
-const styles = StyleSheet.create({
-    card: {
-        backgroundColor: colors.surface,
-        borderRadius: radius.xl,
-        borderWidth: 1,
-        borderColor: colors.border,
-        overflow: 'hidden',
-        marginBottom: spacing.lg,
-    },
-    imageWrap: {
-        height: 160,
-        backgroundColor: '#f1f5f9',
-        position: 'relative',
-    },
-    imagePressable: {
-        flex: 1,
-    },
-    image: {
-        width: '100%',
-        height: '100%',
-    },
-    placeholder: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    placeholderText: {
-        color: colors.white,
-        fontSize: 32,
-        fontWeight: '700',
-    },
-    shareButton: {
-        position: 'absolute',
-        top: spacing.md,
-        left: spacing.md,
-        width: 32,
-        height: 32,
-        borderRadius: 16,
-        backgroundColor: 'rgba(255,255,255,0.95)',
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    shareIcon: {
-        fontSize: 16,
-        fontWeight: '700',
-        color: colors.text,
-    },
-    badge: {
-        position: 'absolute',
-        top: spacing.md,
-        left: 52,
-        borderRadius: radius.full,
-        paddingHorizontal: spacing.md,
-        paddingVertical: spacing.xs,
-    },
-    badgeText: {
-        color: colors.white,
-        fontSize: 11,
-        fontWeight: '700',
-    },
-    distanceBadge: {
-        position: 'absolute',
-        bottom: spacing.md,
-        right: spacing.md,
-        backgroundColor: 'rgba(0,0,0,0.7)',
-        borderRadius: radius.full,
-        paddingHorizontal: spacing.md,
-        paddingVertical: spacing.xs,
-    },
-    distanceText: {
-        color: colors.white,
-        fontSize: 11,
-        fontWeight: '600',
-    },
-    likeWrap: {
-        position: 'absolute',
-        top: spacing.md,
-        right: spacing.md,
-    },
-    body: {
-        padding: spacing.lg,
-        gap: spacing.sm,
-    },
-    brandRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: spacing.sm,
-    },
-    brandInfo: {
-        flex: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: spacing.sm,
-        minWidth: 0,
-    },
-    logo: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-    logoFallback: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    logoFallbackText: {
-        color: colors.white,
-        fontSize: 10,
-        fontWeight: '700',
-    },
-    brandMeta: {
-        flex: 1,
-        minWidth: 0,
-    },
-    brandName: {
-        fontSize: 14,
-        fontWeight: '600',
-        color: colors.text,
-    },
-    brandCategory: {
-        fontSize: 12,
-        color: colors.textMuted,
-    },
-    discount: {
-        fontSize: 16,
-        fontWeight: '700',
-        color: colors.text,
-        lineHeight: 22,
-    },
-    endsIn: {
-        fontSize: 12,
-        color: colors.textMuted,
-    },
-});
+function createStyles(colors: AppColors) {
+    return StyleSheet.create({
+        card: {
+            backgroundColor: colors.card,
+            borderRadius: radius.xl,
+            borderWidth: 1,
+            borderColor: colors.border,
+            overflow: 'hidden',
+            marginBottom: spacing.lg,
+        },
+        cardPressed: {
+            opacity: 0.95,
+        },
+        hero: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingHorizontal: spacing.lg,
+            paddingVertical: spacing.md,
+            minHeight: 96,
+        },
+        heroCompact: {
+            minHeight: 120,
+            paddingHorizontal: 10,
+        },
+        heroCompactGrouped: {
+            justifyContent: 'center',
+            gap: 20,
+        },
+        heroDefault: {
+            backgroundColor: colors.card2,
+        },
+        body: {
+            paddingHorizontal: spacing.lg,
+            paddingVertical: spacing.md,
+        },
+        bodyCompact: {
+            paddingHorizontal: 10,
+            paddingVertical: spacing.sm,
+            gap: 6,
+        },
+        bodyTop: {
+            flexDirection: 'row',
+            alignItems: 'flex-start',
+            gap: spacing.sm,
+        },
+        meta: {
+            flex: 1,
+            minWidth: 0,
+            gap: 4,
+        },
+        brandName: {
+            fontSize: 11,
+            fontWeight: '600',
+            color: colors.textMuted,
+            fontFamily: fonts.sansSemiBold,
+        },
+        discount: {
+            fontSize: 14,
+            fontWeight: '600',
+            color: colors.text,
+            lineHeight: 18,
+            fontFamily: fonts.heading,
+        },
+        pills: {
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            gap: 6,
+            marginTop: 4,
+        },
+        pillsCompact: {
+            flexWrap: 'nowrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginTop: 0,
+            width: '100%',
+        },
+        pill: {
+            borderRadius: radius.full,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surface,
+            paddingHorizontal: 8,
+            paddingVertical: 2,
+            maxWidth: '70%',
+        },
+        pillCompactLocation: {
+            maxWidth: '65%',
+            flexShrink: 1,
+            minWidth: 0,
+        },
+        pillCompactCountdown: {
+            flexShrink: 0,
+            maxWidth: undefined,
+        },
+        pillSpacer: {
+            flex: 1,
+        },
+        pillText: {
+            fontSize: 10,
+            color: colors.textMuted,
+            fontFamily: fonts.sans,
+        },
+        distancePill: {
+            backgroundColor: 'rgba(62, 230, 255, 0.15)',
+            borderColor: 'transparent',
+        },
+        distanceText: {
+            fontSize: 10,
+            fontWeight: '700',
+            color: colors.cyanTxt,
+            fontFamily: fonts.sansBold,
+        },
+        endingSoonPill: {
+            backgroundColor: 'rgba(255, 177, 48, 0.15)',
+            borderColor: 'transparent',
+        },
+        endingSoonText: {
+            fontSize: 10,
+            fontWeight: '700',
+            color: colors.amberTxt,
+            fontFamily: fonts.sansBold,
+        },
+        actions: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: spacing.sm,
+            flexShrink: 0,
+        },
+    });
+}

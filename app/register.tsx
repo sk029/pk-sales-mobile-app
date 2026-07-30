@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
     KeyboardAvoidingView,
     Platform,
@@ -12,11 +12,14 @@ import {
 } from 'react-native';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/auth/AuthContext';
-import { colors, radius, spacing } from '@/theme';
+import { useTheme } from '@/theme/ThemeContext';
+import { radius, spacing, type AppColors } from '@/theme';
 
 export default function RegisterScreen() {
     const router = useRouter();
     const auth = useAuth();
+    const { colors } = useTheme();
+    const styles = useMemo(() => createStyles(colors), [colors]);
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
@@ -102,61 +105,63 @@ export default function RegisterScreen() {
     );
 }
 
-const styles = StyleSheet.create({
-    flex: {
-        flex: 1,
-        backgroundColor: colors.background,
-    },
-    content: {
-        padding: spacing.xl,
-    },
-    card: {
-        backgroundColor: colors.surface,
-        borderRadius: radius.xl,
-        borderWidth: 1,
-        borderColor: colors.border,
-        padding: spacing.xl,
-        gap: spacing.md,
-    },
-    label: {
-        fontSize: 14,
-        fontWeight: '600',
-        color: colors.text,
-    },
-    input: {
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.md,
-        paddingHorizontal: spacing.lg,
-        paddingVertical: spacing.md,
-        fontSize: 14,
-        color: colors.text,
-        backgroundColor: colors.background,
-    },
-    error: {
-        color: colors.error,
-        fontSize: 14,
-    },
-    primaryButton: {
-        backgroundColor: colors.primary,
-        borderRadius: radius.md,
-        paddingVertical: spacing.lg,
-        alignItems: 'center',
-        marginTop: spacing.sm,
-    },
-    primaryButtonText: {
-        color: colors.white,
-        fontSize: 14,
-        fontWeight: '700',
-    },
-    disabled: {
-        opacity: 0.6,
-    },
-    link: {
-        textAlign: 'center',
-        color: colors.primary,
-        fontSize: 14,
-        fontWeight: '600',
-        marginTop: spacing.sm,
-    },
-});
+function createStyles(colors: AppColors) {
+    return StyleSheet.create({
+        flex: {
+            flex: 1,
+            backgroundColor: colors.background,
+        },
+        content: {
+            padding: spacing.xl,
+        },
+        card: {
+            backgroundColor: colors.surface,
+            borderRadius: radius.xl,
+            borderWidth: 1,
+            borderColor: colors.border,
+            padding: spacing.xl,
+            gap: spacing.md,
+        },
+        label: {
+            fontSize: 14,
+            fontWeight: '600',
+            color: colors.text,
+        },
+        input: {
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: radius.md,
+            paddingHorizontal: spacing.lg,
+            paddingVertical: spacing.md,
+            fontSize: 14,
+            color: colors.text,
+            backgroundColor: colors.background,
+        },
+        error: {
+            color: colors.error,
+            fontSize: 14,
+        },
+        primaryButton: {
+            backgroundColor: colors.primary,
+            borderRadius: radius.md,
+            paddingVertical: spacing.lg,
+            alignItems: 'center',
+            marginTop: spacing.sm,
+        },
+        primaryButtonText: {
+            color: colors.onPrimary,
+            fontSize: 14,
+            fontWeight: '700',
+        },
+        disabled: {
+            opacity: 0.6,
+        },
+        link: {
+            textAlign: 'center',
+            color: colors.primary,
+            fontSize: 14,
+            fontWeight: '600',
+            marginTop: spacing.sm,
+        },
+    });
+}

@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ActiveFilterChips } from '@/components/ActiveFilterChips';
+import { BrandLogo } from '@/components/BrandLogo';
 import { FavoriteButton } from '@/components/FavoriteButton';
 import { FilterButton } from '@/components/FilterButton';
 import { SaleCard } from '@/components/SaleCard';
@@ -13,9 +14,9 @@ import {
     useCitiesQuery,
     useFilteredSalesQuery,
 } from '@/hooks/useApi';
-import { brandAccentColor } from '@/utils/format';
 import { mergeEffectiveSalesFilters, useSalesFilters } from '@/hooks/useSalesFilters';
-import { colors, radius, spacing } from '@/theme';
+import { useTheme } from '@/theme/ThemeContext';
+import { radius, spacing, type AppColors } from '@/theme';
 
 const headerOptions = {
     headerBackTitle: 'Back' as const,
@@ -23,6 +24,8 @@ const headerOptions = {
 
 export default function BrandSalesScreen() {
     const router = useRouter();
+    const { colors } = useTheme();
+    const styles = useMemo(() => createStyles(colors), [colors]);
     const { id } = useLocalSearchParams<{ id: string }>();
     const brandId = id ?? '';
     const {
@@ -72,7 +75,6 @@ export default function BrandSalesScreen() {
         );
     }
 
-    const accent = brandAccentColor(brand.theme.primary_color);
     const emptyDescription =
         activeCount > 0
             ? 'No sales match your filters. Try adjusting or clearing them.'
@@ -84,13 +86,7 @@ export default function BrandSalesScreen() {
             <ScrollView contentContainerStyle={styles.content}>
                 <View style={styles.filterRow}>
                     <View style={styles.header}>
-                        <View style={[styles.logoWrap, { backgroundColor: accent }]}>
-                            {brand.logo_url ? (
-                                <Image source={{ uri: brand.logo_url }} style={styles.logo} />
-                            ) : (
-                                <Text style={styles.logoFallback}>{brand.name.slice(0, 2).toUpperCase()}</Text>
-                            )}
-                        </View>
+                        <BrandLogo brand={brand} size="sm" />
                         <View style={styles.headerText}>
                             <Text style={styles.brandName}>{brand.name}</Text>
                             <Text style={styles.brandMeta}>
@@ -101,6 +97,7 @@ export default function BrandSalesScreen() {
                             brandId={brand.id}
                             brandName={brand.name}
                             isFavorited={brand.is_favorited}
+                            variant="pill"
                         />
                     </View>
                     <FilterButton activeCount={activeCount} onPress={openSheet} />
@@ -165,66 +162,68 @@ export default function BrandSalesScreen() {
     );
 }
 
-const styles = StyleSheet.create({
-    content: {
-        padding: spacing.xl,
-        paddingBottom: spacing.xxl * 2,
-    },
-    filterRow: {
-        gap: spacing.md,
-        marginBottom: spacing.md,
-    },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: spacing.md,
-        backgroundColor: colors.surface,
-        borderRadius: radius.xl,
-        borderWidth: 1,
-        borderColor: colors.border,
-        padding: spacing.lg,
-    },
-    logoWrap: {
-        width: 56,
-        height: 56,
-        borderRadius: radius.lg,
-        alignItems: 'center',
-        justifyContent: 'center',
-        overflow: 'hidden',
-    },
-    logo: {
-        width: '100%',
-        height: '100%',
-    },
-    logoFallback: {
-        color: colors.white,
-        fontWeight: '700',
-    },
-    headerText: {
-        flex: 1,
-        gap: spacing.xs,
-    },
-    brandName: {
-        fontSize: 18,
-        fontWeight: '700',
-        color: colors.text,
-    },
-    brandMeta: {
-        fontSize: 13,
-        color: colors.textMuted,
-    },
-    loadMore: {
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surface,
-        borderRadius: radius.md,
-        paddingVertical: spacing.lg,
-        alignItems: 'center',
-        marginTop: spacing.md,
-    },
-    loadMoreText: {
-        fontSize: 14,
-        fontWeight: '600',
-        color: colors.text,
-    },
-});
+function createStyles(colors: AppColors) {
+    return StyleSheet.create({
+        content: {
+            padding: spacing.xl,
+            paddingBottom: spacing.xxl * 2,
+        },
+        filterRow: {
+            gap: spacing.md,
+            marginBottom: spacing.md,
+        },
+        header: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: spacing.md,
+            backgroundColor: colors.surface,
+            borderRadius: radius.xl,
+            borderWidth: 1,
+            borderColor: colors.border,
+            padding: spacing.lg,
+        },
+        logoWrap: {
+            width: 56,
+            height: 56,
+            borderRadius: radius.lg,
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+        },
+        logo: {
+            width: '100%',
+            height: '100%',
+        },
+        logoFallback: {
+            color: colors.white,
+            fontWeight: '700',
+        },
+        headerText: {
+            flex: 1,
+            gap: spacing.xs,
+        },
+        brandName: {
+            fontSize: 18,
+            fontWeight: '700',
+            color: colors.text,
+        },
+        brandMeta: {
+            fontSize: 13,
+            color: colors.textMuted,
+        },
+        loadMore: {
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surface,
+            borderRadius: radius.md,
+            paddingVertical: spacing.lg,
+            alignItems: 'center',
+            marginTop: spacing.md,
+        },
+        loadMoreText: {
+            fontSize: 14,
+            fontWeight: '600',
+            color: colors.text,
+        },
+    });
+}

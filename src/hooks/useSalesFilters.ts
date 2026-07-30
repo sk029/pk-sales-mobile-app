@@ -1,6 +1,12 @@
 import { useCallback, useState } from 'react';
-import type { SalesSort } from '@/api/endpoints';
+import type { BrandsQuery, SalesSort } from '@/api/endpoints';
 import type { Brand, City } from '@/api/types';
+
+const VALID_SORTS: SalesSort[] = ['latest', 'ending_soon', 'discount', 'popular'];
+
+export function getDefaultSort(page: SalesFiltersPage = 'home'): SalesSort {
+    return page === 'home' ? 'popular' : 'latest';
+}
 
 export interface SalesFiltersState {
     brandIds: string[];
@@ -14,6 +20,12 @@ export interface SalesFiltersState {
     latitude: number | null;
     longitude: number | null;
     radius: number;
+    hasCardOffers: boolean;
+    bankId: number | null;
+    bankCardId: number | null;
+    cardKind: 'credit' | 'debit' | null;
+    followedCardsOnly: boolean;
+    ownedCardsOnly: boolean;
 }
 
 export type SalesFiltersPage = 'home' | 'nearby' | 'brands' | 'brand-sales';
@@ -23,21 +35,38 @@ export interface UseSalesFiltersOptions {
     lockedBrandId?: string;
 }
 
+export interface CountActiveFiltersOptions {
+    excludeNearMe?: boolean;
+    excludeBrandIds?: boolean;
+    salesOnly?: boolean;
+    page?: SalesFiltersPage;
+}
+
 export type AppliedSalesFilters = SalesFiltersState;
 
-export const defaultSalesFilters: SalesFiltersState = {
-    brandIds: [],
-    category: null,
-    cityId: null,
-    branchId: null,
-    search: '',
-    sort: 'latest',
-    favoritedOnly: false,
-    nearMe: false,
-    latitude: null,
-    longitude: null,
-    radius: 15,
-};
+export function createDefaultSalesFilters(page: SalesFiltersPage = 'home'): SalesFiltersState {
+    return {
+        brandIds: [],
+        category: null,
+        cityId: null,
+        branchId: null,
+        search: '',
+        sort: getDefaultSort(page),
+        favoritedOnly: false,
+        nearMe: false,
+        latitude: null,
+        longitude: null,
+        radius: 15,
+        hasCardOffers: false,
+        bankId: null,
+        bankCardId: null,
+        cardKind: null,
+        followedCardsOnly: false,
+        ownedCardsOnly: false,
+    };
+}
+
+export const defaultSalesFilters: SalesFiltersState = createDefaultSalesFilters('home');
 
 export function mergeEffectiveSalesFilters(
     filters: SalesFiltersState,
@@ -65,11 +94,7 @@ export function mergeEffectiveSalesFilters(
 
 export function countActiveFilters(
     filters: SalesFiltersState,
-    options: {
-        excludeNearMe?: boolean;
-        excludeBrandIds?: boolean;
-        salesOnly?: boolean;
-    } = {},
+    options: CountActiveFiltersOptions = {},
 ): number {
     let count = 0;
 
@@ -93,7 +118,7 @@ export function countActiveFilters(
         count += 1;
     }
 
-    if (!options.salesOnly && filters.sort !== 'latest') {
+    if (!options.salesOnly && filters.sort !== getDefaultSort(options.page ?? 'home')) {
         count += 1;
     }
 
@@ -105,24 +130,44 @@ export function countActiveFilters(
         count += 1;
     }
 
+    if (filters.hasCardOffers) {
+        count += 1;
+    }
+
+    if (filters.bankId) {
+        count += 1;
+    }
+
+    if (filters.bankCardId) {
+        count += 1;
+    }
+
+    if (filters.cardKind) {
+        count += 1;
+    }
+
+    if (filters.ownedCardsOnly) {
+        count += 1;
+    }
+
     return count;
 }
 
 function countActiveFiltersForPage(filters: SalesFiltersState, page: SalesFiltersPage): number {
     switch (page) {
         case 'nearby':
-            return countActiveFilters(filters, { excludeNearMe: true });
+            return countActiveFilters(filters, { excludeNearMe: true, page });
         case 'brand-sales':
-            return countActiveFilters(filters, { excludeBrandIds: true });
+            return countActiveFilters(filters, { excludeBrandIds: true, page });
         case 'brands':
-            return countActiveFilters(filters, { salesOnly: true });
+            return countActiveFilters(filters, { salesOnly: true, page });
         default:
-            return countActiveFilters(filters);
+            return countActiveFilters(filters, { page });
     }
 }
 
 export function isDefaultHomeFeed(filters: SalesFiltersState): boolean {
-    return countActiveFilters(filters) === 0 && !filters.nearMe;
+    return countActiveFilters(filters, { page: 'home' }) === 0 && !filters.nearMe;
 }
 
 export function filterBrandsList(brands: Brand[], filters: SalesFiltersState, cities: City[]): Brand[] {
@@ -161,10 +206,31 @@ export function filterBrandsList(brands: Brand[], filters: SalesFiltersState, ci
     return list;
 }
 
+export function toBrandsCardQuery(filters: SalesFiltersState): BrandsQuery {
+    return {
+        has_card_offers: filters.hasCardOffers || undefined,
+        bank_id: filters.bankId ?? undefined,
+        bank_card_id: filters.bankCardId ?? undefined,
+        card_kind: filters.cardKind ?? undefined,
+        owned_cards_only: filters.ownedCardsOnly || undefined,
+    };
+}
+
+export function hasActiveBrandCardFilters(filters: SalesFiltersState): boolean {
+    return (
+        filters.hasCardOffers ||
+        filters.bankId !== null ||
+        filters.bankCardId !== null ||
+        filters.cardKind !== null ||
+        filters.ownedCardsOnly
+    );
+}
+
 export function useSalesFilters(options: UseSalesFiltersOptions = {}) {
     const page = options.page ?? 'home';
-    const [applied, setApplied] = useState<SalesFiltersState>(defaultSalesFilters);
-    const [draft, setDraft] = useState<SalesFiltersState>(defaultSalesFilters);
+    const pageDefaults = createDefaultSalesFilters(page);
+    const [applied, setApplied] = useState<SalesFiltersState>(pageDefaults);
+    const [draft, setDraft] = useState<SalesFiltersState>(pageDefaults);
     const [sheetOpen, setSheetOpen] = useState(false);
 
     const openSheet = useCallback(() => {
@@ -189,6 +255,10 @@ export function useSalesFilters(options: UseSalesFiltersOptions = {}) {
                 next.longitude = null;
             }
 
+            if ('bankId' in patch) {
+                next.bankCardId = null;
+            }
+
             return next;
         });
     }, []);
@@ -209,46 +279,67 @@ export function useSalesFilters(options: UseSalesFiltersOptions = {}) {
     );
 
     const clearAll = useCallback(() => {
-        setApplied(defaultSalesFilters);
-        setDraft(defaultSalesFilters);
-    }, []);
+        const cleared = createDefaultSalesFilters(page);
+        setApplied(cleared);
+        setDraft(cleared);
+        setSheetOpen(false);
+    }, [page]);
 
-    const removeFilter = useCallback((key: keyof SalesFiltersState) => {
-        setApplied((current) => {
-            const next = { ...current };
+    const removeFilter = useCallback(
+        (key: keyof SalesFiltersState) => {
+            setApplied((current) => {
+                const next = { ...current };
 
-            switch (key) {
-                case 'category':
-                    next.category = null;
-                    break;
-                case 'cityId':
-                    next.cityId = null;
-                    next.branchId = null;
-                    break;
-                case 'branchId':
-                    next.branchId = null;
-                    break;
-                case 'search':
-                    next.search = '';
-                    break;
-                case 'sort':
-                    next.sort = 'latest';
-                    break;
-                case 'favoritedOnly':
-                    next.favoritedOnly = false;
-                    break;
-                case 'nearMe':
-                    next.nearMe = false;
-                    next.latitude = null;
-                    next.longitude = null;
-                    break;
-                default:
-                    break;
-            }
+                switch (key) {
+                    case 'category':
+                        next.category = null;
+                        break;
+                    case 'cityId':
+                        next.cityId = null;
+                        next.branchId = null;
+                        break;
+                    case 'branchId':
+                        next.branchId = null;
+                        break;
+                    case 'search':
+                        next.search = '';
+                        break;
+                    case 'sort':
+                        next.sort = getDefaultSort(page);
+                        break;
+                    case 'favoritedOnly':
+                        next.favoritedOnly = false;
+                        break;
+                    case 'nearMe':
+                        next.nearMe = false;
+                        next.latitude = null;
+                        next.longitude = null;
+                        break;
+                    case 'hasCardOffers':
+                        next.hasCardOffers = false;
+                        break;
+                    case 'bankId':
+                        next.bankId = null;
+                        next.bankCardId = null;
+                        break;
+                    case 'bankCardId':
+                        next.bankCardId = null;
+                        break;
+                    case 'cardKind':
+                        next.cardKind = null;
+                        break;
+                    case 'ownedCardsOnly':
+                        next.ownedCardsOnly = false;
+                        break;
+                    default:
+                        break;
+                }
 
-            return next;
-        });
-    }, []);
+                return next;
+            });
+        },
+        [page],
+    );
 
     const removeBrand = useCallback((brandId: string) => {
         setApplied((current) => ({

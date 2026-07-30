@@ -1,3 +1,5 @@
+import { useRouter } from 'expo-router';
+import { useMemo } from 'react';
 import {
     Modal,
     Pressable,
@@ -12,8 +14,12 @@ import type { Brand, Branch, City } from '@/api/types';
 import type { SalesSort } from '@/api/endpoints';
 import type { SalesFiltersPage, SalesFiltersState } from '@/hooks/useSalesFilters';
 import { useAuth } from '@/auth/AuthContext';
+import { BrandMultiSelect } from '@/components/BrandMultiSelect';
+import { CitySelect } from '@/components/CitySelect';
+import { useCategoriesQuery } from '@/hooks/useApi';
 import { useGeolocation } from '@/hooks/useGeolocation';
-import { colors, radius, spacing } from '@/theme';
+import { useTheme } from '@/theme/ThemeContext';
+import { radius, spacing, type AppColors } from '@/theme';
 
 interface SalesFilterModalProps {
     visible: boolean;
@@ -31,9 +37,10 @@ interface SalesFilterModalProps {
 const radiusOptions = [5, 10, 15, 25, 50];
 
 const sortOptions: { value: SalesSort; label: string }[] = [
-    { value: 'latest', label: 'Latest' },
-    { value: 'ending_soon', label: 'Ending soon' },
-    { value: 'discount', label: 'Highest discount' },
+    { value: 'popular', label: '🔥 Most popular' },
+    { value: 'latest', label: '🆕 Latest' },
+    { value: 'ending_soon', label: '⚡ Ending soon' },
+    { value: 'discount', label: '% Biggest discount' },
 ];
 
 export function SalesFilterModal({
@@ -48,38 +55,21 @@ export function SalesFilterModal({
     onApply,
     onClear,
 }: SalesFilterModalProps) {
+    const router = useRouter();
     const auth = useAuth();
     const geo = useGeolocation();
+    const { colors } = useTheme();
+    const categoriesQuery = useCategoriesQuery();
+    const styles = useMemo(() => createStyles(colors), [colors]);
 
-    const toggleBrand = (brandId: string) => {
-        const next = draft.brandIds.includes(brandId)
-            ? draft.brandIds.filter((id) => id !== brandId)
-            : [...draft.brandIds, brandId];
-
-        onUpdate({ brandIds: next, branchId: null });
-    };
-
-    const enableNearMe = async () => {
-        if (!draft.nearMe) {
-            const coords = await geo.requestLocation();
-
-            if (!coords) {
-                return;
-            }
-
-            onUpdate({
-                nearMe: true,
-                latitude: coords.latitude,
-                longitude: coords.longitude,
-            });
+    const handleApply = async () => {
+        if (draft.favoritedOnly && !auth.isAuthenticated) {
+            onClose();
+            router.push('/login');
 
             return;
         }
 
-        onUpdate({ nearMe: false, latitude: null, longitude: null });
-    };
-
-    const handleApply = () => {
         if (page === 'nearby' || page === 'brands') {
             onApply({
                 ...draft,
@@ -91,12 +81,35 @@ export function SalesFilterModal({
             return;
         }
 
-        onApply(draft);
+        if (draft.nearMe) {
+            const coords = await geo.requestLocation();
+
+            if (!coords) {
+                return;
+            }
+
+            onApply({
+                ...draft,
+                latitude: coords.latitude,
+                longitude: coords.longitude,
+            });
+
+            return;
+        }
+
+        onApply({
+            ...draft,
+            latitude: null,
+            longitude: null,
+        });
     };
 
     return (
         <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
             <View style={styles.container}>
+                <View style={styles.handleWrap}>
+                    <View style={styles.handle} />
+                </View>
                 <View style={styles.header}>
                     <Text style={styles.title}>Filters</Text>
                     <Pressable onPress={onClose}>
@@ -116,9 +129,17 @@ export function SalesFilterModal({
                         placeholderTextColor={colors.textLight}
                     />
 
+                    {page !== 'brand-sales' ? (
+                        <BrandMultiSelect
+                            brands={brands}
+                            selectedIds={draft.brandIds}
+                            onChange={(brandIds) => onUpdate({ brandIds, branchId: null })}
+                        />
+                    ) : null}
+
                     {page !== 'brands' ? (
                         <>
-                            <Text style={styles.label}>Sort</Text>
+                            <Text style={styles.label}>Sort by</Text>
                             <View style={styles.optionRow}>
                                 {sortOptions.map((option) => (
                                     <Pressable
@@ -143,15 +164,90 @@ export function SalesFilterModal({
                         </>
                     ) : null}
 
-                    {page !== 'nearby' && page !== 'brands' ? (
-                        <View style={styles.switchRow}>
-                            <Text style={styles.switchLabel}>Near me</Text>
-                            <Switch
-                                value={draft.nearMe}
-                                onValueChange={() => enableNearMe()}
-                                trackColor={{ true: colors.primary }}
-                            />
-                        </View>
+                    <Text style={styles.label}>Category</Text>
+                    <View style={styles.optionRow}>
+                        <Pressable
+                            style={[styles.optionChip, !draft.category && styles.optionChipActive]}
+                            onPress={() => onUpdate({ category: null })}
+                        >
+                            <Text style={[styles.optionText, !draft.category && styles.optionTextActive]}>
+                                All categories
+                            </Text>
+                        </Pressable>
+                        {(categoriesQuery.data ?? []).map((category) => (
+                            <Pressable
+                                key={category}
+                                style={[
+                                    styles.optionChip,
+                                    draft.category === category && styles.optionChipActive,
+                                ]}
+                                onPress={() => onUpdate({ category })}
+                            >
+                                <Text
+                                    style={[
+                                        styles.optionText,
+                                        draft.category === category && styles.optionTextActive,
+                                    ]}
+                                >
+                                    {category}
+                                </Text>
+                            </Pressable>
+                        ))}
+                    </View>
+
+                    <CitySelect
+                        cities={cities}
+                        value={draft.cityId}
+                        isLoading={false}
+                        onChange={(cityId) => onUpdate({ cityId, branchId: null })}
+                    />
+
+                    {page !== 'brands' ? (
+                        <>
+                            <Text style={styles.label}>Branch</Text>
+                            <View style={styles.optionRow}>
+                                <Pressable
+                                    style={[
+                                        styles.optionChip,
+                                        !draft.branchId && styles.optionChipActive,
+                                        draft.brandIds.length === 0 && !draft.cityId && styles.optionDisabled,
+                                    ]}
+                                    disabled={draft.brandIds.length === 0 && !draft.cityId}
+                                    onPress={() => onUpdate({ branchId: null })}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.optionText,
+                                            !draft.branchId && styles.optionTextActive,
+                                        ]}
+                                    >
+                                        {draft.brandIds.length === 0 && !draft.cityId
+                                            ? 'Select brand or city first'
+                                            : 'All branches'}
+                                    </Text>
+                                </Pressable>
+                                {branches.map((branch) => (
+                                    <Pressable
+                                        key={branch.id}
+                                        style={[
+                                            styles.optionChip,
+                                            draft.branchId === branch.id && styles.optionChipActive,
+                                        ]}
+                                        onPress={() => onUpdate({ branchId: branch.id })}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.optionText,
+                                                draft.branchId === branch.id && styles.optionTextActive,
+                                            ]}
+                                        >
+                                            {branch.name}
+                                            {branch.city?.name ? ` · ${branch.city.name}` : ''}
+                                        </Text>
+                                    </Pressable>
+                                ))}
+                            </View>
+                        </>
                     ) : null}
 
                     {page === 'nearby' ? (
@@ -181,143 +277,37 @@ export function SalesFilterModal({
                         </>
                     ) : null}
 
-                    {auth.isAuthenticated ? (
+                    <View style={styles.togglesCard}>
                         <View style={styles.switchRow}>
-                            <Text style={styles.switchLabel}>Following only</Text>
+                            <View style={styles.switchCopy}>
+                                <Text style={styles.switchLabel}>❤️ Following only</Text>
+                                <Text style={styles.switchHint}>Sales from brands you follow</Text>
+                            </View>
                             <Switch
                                 value={draft.favoritedOnly}
                                 onValueChange={(favoritedOnly) => onUpdate({ favoritedOnly })}
-                                trackColor={{ true: colors.primary }}
+                                trackColor={{ true: colors.lime, false: colors.border }}
+                                thumbColor={colors.white}
                             />
                         </View>
-                    ) : null}
 
-                    <Text style={styles.label}>Category</Text>
-                    <View style={styles.optionRow}>
-                        <Pressable
-                            style={[styles.optionChip, !draft.category && styles.optionChipActive]}
-                            onPress={() => onUpdate({ category: null })}
-                        >
-                            <Text style={[styles.optionText, !draft.category && styles.optionTextActive]}>
-                                All
-                            </Text>
-                        </Pressable>
-                        {[...new Set(brands.map((b) => b.category))].map((category) => (
-                            <Pressable
-                                key={category}
-                                style={[
-                                    styles.optionChip,
-                                    draft.category === category && styles.optionChipActive,
-                                ]}
-                                onPress={() => onUpdate({ category })}
-                            >
-                                <Text
-                                    style={[
-                                        styles.optionText,
-                                        draft.category === category && styles.optionTextActive,
-                                    ]}
-                                >
-                                    {category}
-                                </Text>
-                            </Pressable>
-                        ))}
-                    </View>
-
-                    {page !== 'brand-sales' ? (
-                        <>
-                            <Text style={styles.label}>Brands</Text>
-                            <View style={styles.brandList}>
-                                {brands.map((brand) => {
-                                    const selected = draft.brandIds.includes(brand.id);
-
-                                    return (
-                                        <Pressable
-                                            key={brand.id}
-                                            style={[styles.brandChip, selected && styles.brandChipActive]}
-                                            onPress={() => toggleBrand(brand.id)}
-                                        >
-                                            <Text
-                                                style={[styles.brandText, selected && styles.brandTextActive]}
-                                            >
-                                                {brand.name}
-                                            </Text>
-                                        </Pressable>
-                                    );
-                                })}
-                            </View>
-                        </>
-                    ) : null}
-
-                    <Text style={styles.label}>City</Text>
-                    <View style={styles.optionRow}>
-                        <Pressable
-                            style={[styles.optionChip, !draft.cityId && styles.optionChipActive]}
-                            onPress={() => onUpdate({ cityId: null, branchId: null })}
-                        >
-                            <Text style={[styles.optionText, !draft.cityId && styles.optionTextActive]}>
-                                All cities
-                            </Text>
-                        </Pressable>
-                        {cities.map((city) => (
-                            <Pressable
-                                key={city.id}
-                                style={[
-                                    styles.optionChip,
-                                    draft.cityId === city.id && styles.optionChipActive,
-                                ]}
-                                onPress={() => onUpdate({ cityId: city.id, branchId: null })}
-                            >
-                                <Text
-                                    style={[
-                                        styles.optionText,
-                                        draft.cityId === city.id && styles.optionTextActive,
-                                    ]}
-                                >
-                                    {city.name}
-                                </Text>
-                            </Pressable>
-                        ))}
-                    </View>
-
-                    {page !== 'brands' && branches.length > 0 ? (
-                        <>
-                            <Text style={styles.label}>Branch</Text>
-                            <View style={styles.optionRow}>
-                                <Pressable
-                                    style={[styles.optionChip, !draft.branchId && styles.optionChipActive]}
-                                    onPress={() => onUpdate({ branchId: null })}
-                                >
-                                    <Text
-                                        style={[
-                                            styles.optionText,
-                                            !draft.branchId && styles.optionTextActive,
-                                        ]}
-                                    >
-                                        All branches
+                        {page !== 'nearby' && page !== 'brands' ? (
+                            <View style={styles.switchRow}>
+                                <View style={styles.switchCopy}>
+                                    <Text style={styles.switchLabel}>📍 Near me</Text>
+                                    <Text style={styles.switchHint}>
+                                        Brands with stores within {draft.radius} km
                                     </Text>
-                                </Pressable>
-                                {branches.map((branch) => (
-                                    <Pressable
-                                        key={branch.id}
-                                        style={[
-                                            styles.optionChip,
-                                            draft.branchId === branch.id && styles.optionChipActive,
-                                        ]}
-                                        onPress={() => onUpdate({ branchId: branch.id })}
-                                    >
-                                        <Text
-                                            style={[
-                                                styles.optionText,
-                                                draft.branchId === branch.id && styles.optionTextActive,
-                                            ]}
-                                        >
-                                            {branch.name}
-                                        </Text>
-                                    </Pressable>
-                                ))}
+                                </View>
+                                <Switch
+                                    value={draft.nearMe}
+                                    onValueChange={(nearMe) => onUpdate({ nearMe })}
+                                    trackColor={{ true: colors.lime, false: colors.border }}
+                                    thumbColor={colors.white}
+                                />
                             </View>
-                        </>
-                    ) : null}
+                        ) : null}
+                    </View>
                 </ScrollView>
 
                 <View style={styles.footer}>
@@ -333,151 +323,152 @@ export function SalesFilterModal({
     );
 }
 
-const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: colors.background,
-    },
-    header: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingHorizontal: spacing.xl,
-        paddingTop: spacing.xl,
-        paddingBottom: spacing.lg,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.border,
-    },
-    title: {
-        fontSize: 20,
-        fontWeight: '700',
-        color: colors.text,
-    },
-    close: {
-        fontSize: 16,
-        fontWeight: '600',
-        color: colors.primary,
-    },
-    scroll: {
-        flex: 1,
-    },
-    content: {
-        padding: spacing.xl,
-        gap: spacing.md,
-        paddingBottom: spacing.lg,
-    },
-    label: {
-        fontSize: 14,
-        fontWeight: '600',
-        color: colors.text,
-        marginTop: spacing.sm,
-    },
-    input: {
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.md,
-        paddingHorizontal: spacing.lg,
-        paddingVertical: spacing.md,
-        fontSize: 14,
-        color: colors.text,
-    },
-    optionRow: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: spacing.sm,
-    },
-    optionChip: {
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.full,
-        paddingHorizontal: spacing.md,
-        paddingVertical: spacing.sm,
-        backgroundColor: colors.surface,
-    },
-    optionChipActive: {
-        backgroundColor: colors.primary,
-        borderColor: colors.primary,
-    },
-    optionText: {
-        fontSize: 12,
-        fontWeight: '600',
-        color: colors.textMuted,
-    },
-    optionTextActive: {
-        color: colors.white,
-    },
-    switchRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        backgroundColor: colors.surface,
-        borderRadius: radius.md,
-        padding: spacing.lg,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-    switchLabel: {
-        fontSize: 14,
-        fontWeight: '600',
-        color: colors.text,
-    },
-    brandList: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: spacing.sm,
-    },
-    brandChip: {
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.full,
-        paddingHorizontal: spacing.md,
-        paddingVertical: spacing.sm,
-        backgroundColor: colors.surface,
-    },
-    brandChipActive: {
-        backgroundColor: '#ccfbf1',
-        borderColor: colors.primary,
-    },
-    brandText: {
-        fontSize: 12,
-        color: colors.textMuted,
-    },
-    brandTextActive: {
-        color: colors.primaryDark,
-        fontWeight: '600',
-    },
-    footer: {
-        flexDirection: 'row',
-        gap: spacing.md,
-        padding: spacing.xl,
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-        backgroundColor: colors.surface,
-    },
-    clearButton: {
-        flex: 1,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.md,
-        paddingVertical: spacing.lg,
-        alignItems: 'center',
-    },
-    clearButtonText: {
-        fontSize: 14,
-        fontWeight: '600',
-        color: colors.textMuted,
-    },
-    applyButton: {
-        flex: 2,
-        backgroundColor: colors.primary,
-        borderRadius: radius.md,
-        paddingVertical: spacing.lg,
-        alignItems: 'center',
-    },
-    applyButtonText: {
-        fontSize: 14,
-        fontWeight: '700',
-        color: colors.white,
-    },
-});
+function createStyles(colors: AppColors) {
+    return StyleSheet.create({
+        container: {
+            flex: 1,
+            backgroundColor: colors.surface,
+        },
+        handleWrap: {
+            alignItems: 'center',
+            paddingTop: spacing.md,
+        },
+        handle: {
+            width: 40,
+            height: 4,
+            borderRadius: 2,
+            backgroundColor: colors.border,
+        },
+        header: {
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            paddingHorizontal: spacing.xl,
+            paddingTop: spacing.md,
+            paddingBottom: spacing.lg,
+        },
+        title: {
+            fontSize: 18,
+            fontWeight: '700',
+            color: colors.text,
+        },
+        close: {
+            fontSize: 14,
+            fontWeight: '600',
+            color: colors.textMuted,
+        },
+        scroll: {
+            flex: 1,
+        },
+        content: {
+            paddingHorizontal: spacing.xl,
+            gap: spacing.lg,
+            paddingBottom: spacing.lg,
+        },
+        label: {
+            fontSize: 11.5,
+            fontWeight: '700',
+            color: colors.textLight,
+            textTransform: 'uppercase',
+            letterSpacing: 0.6,
+        },
+        input: {
+            backgroundColor: colors.card,
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: radius.md,
+            paddingHorizontal: spacing.lg,
+            paddingVertical: spacing.md,
+            fontSize: 14,
+            color: colors.text,
+        },
+        optionRow: {
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            gap: spacing.sm,
+        },
+        optionChip: {
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: radius.full,
+            paddingHorizontal: 14,
+            paddingVertical: spacing.sm,
+            backgroundColor: colors.card,
+        },
+        optionChipActive: {
+            backgroundColor: colors.text,
+            borderColor: colors.text,
+        },
+        optionDisabled: {
+            opacity: 0.5,
+        },
+        optionText: {
+            fontSize: 12.5,
+            fontWeight: '600',
+            color: colors.textMuted,
+        },
+        optionTextActive: {
+            color: colors.ink,
+        },
+        togglesCard: {
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.card,
+            borderRadius: radius.lg,
+            padding: spacing.lg,
+            gap: spacing.lg,
+        },
+        switchRow: {
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: spacing.md,
+        },
+        switchCopy: {
+            flex: 1,
+            gap: 2,
+        },
+        switchLabel: {
+            fontSize: 14,
+            fontWeight: '600',
+            color: colors.text,
+        },
+        switchHint: {
+            fontSize: 12,
+            color: colors.textMuted,
+        },
+        footer: {
+            flexDirection: 'row',
+            gap: spacing.md,
+            padding: spacing.xl,
+            borderTopWidth: 1,
+            borderTopColor: colors.border,
+            backgroundColor: colors.surface,
+        },
+        clearButton: {
+            flex: 1,
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: radius.lg,
+            paddingVertical: spacing.lg,
+            alignItems: 'center',
+        },
+        clearButtonText: {
+            fontSize: 14,
+            fontWeight: '600',
+            color: colors.text,
+        },
+        applyButton: {
+            flex: 1,
+            backgroundColor: colors.lime,
+            borderRadius: radius.lg,
+            paddingVertical: spacing.lg,
+            alignItems: 'center',
+        },
+        applyButtonText: {
+            fontSize: 14,
+            fontWeight: '700',
+            color: colors.limeInk,
+        },
+    });
+}
